@@ -64,4 +64,19 @@ describe('seed:demo', () => {
     expect(await count('clients')).toBe(16);
     expect(await count('services')).toBe(9);
   });
+
+  it('restores the demo salon settings with --reset', async () => {
+    // Changed during a showing: shorter horizon, English admin, another salon name.
+    await pool.query(
+      `UPDATE salon_settings SET data = data
+         || '{"name": "Changed", "adminLanguage": "en"}'
+         || jsonb_build_object('slotRules', data->'slotRules' || '{"horizonDays": 30}')`,
+    );
+    await runSeedDemo(env(), { reset: true });
+    const { rows } = await pool.query(
+      `SELECT data->>'name' AS name, data->>'adminLanguage' AS lang,
+              (data->'slotRules'->>'horizonDays')::int AS horizon FROM salon_settings`,
+    );
+    expect(rows).toEqual([{ name: 'Studio Urody Anna', lang: 'pl', horizon: 60 }]);
+  });
 });

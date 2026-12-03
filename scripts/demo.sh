@@ -47,14 +47,23 @@ port_busy() {
   (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null
 }
 
+# Compose project of the running container that publishes host port $1 (empty: none).
+# `docker ps --filter publish=` matches the container port, so the host side of `.Ports`
+# (e.g. `127.0.0.1:8080->80/tcp`) is matched instead.
+port_project() {
+  docker ps --format '{{.Label "com.docker.compose.project"}}|{{.Ports}}' |
+    awk -F'|' -v p=":$1->" 'index($2, p) { print ($1 == "" ? "(no project)" : $1); exit }'
+}
+
 # Names the owner of a busy port and the command that frees it. The user stops it themselves.
 explain_port() {
   local port=$1 project
-  project=$(docker ps --filter "publish=$port" --format '{{.Label "com.docker.compose.project"}}' | head -n 1)
+  project=$(port_project "$port")
   case "$project" in
     selfbook) say "  port $port: dev stack (project selfbook) — stop it with: pnpm stack:down (or pnpm infra:down)" ;;
     selfbook-e2e) say "  port $port: E2E stack (project selfbook-e2e) — stop it with: docker compose -p selfbook-e2e down -v" ;;
     "") say "  port $port: a program outside Docker — see which one with: lsof -nP -iTCP:$port -sTCP:LISTEN" ;;
+    "(no project)") say "  port $port: a Docker container outside Compose — see it with: docker ps" ;;
     *) say "  port $port: Docker project $project — stop it with: docker compose -p $project down" ;;
   esac
 }
@@ -71,10 +80,14 @@ check_ports() {
   fi
 }
 
+# At most 3 minutes in total; every request gives up after 5 s, so a server that accepts the
+# connection but never answers cannot stall the loop.
 wait_ready() {
   say "Waiting for the demo to be ready…"
-  for _ in $(seq 1 90); do
-    if curl -fsS "$URL/api/health/live" >/dev/null 2>&1 && curl -fsS -o /dev/null "$URL/" 2>/dev/null; then
+  local deadline=$((SECONDS + 180))
+  while ((SECONDS < deadline)); do
+    if curl -fsS --max-time 5 "$URL/api/health/live" >/dev/null 2>&1 &&
+      curl -fsS --max-time 5 -o /dev/null "$URL/" 2>/dev/null; then
       return 0
     fi
     sleep 2
@@ -112,7 +125,11 @@ cmd_up() {
   say "Building and starting the demo (the first run takes a few minutes)…"
   "${COMPOSE[@]}" up -d --build
   wait_ready
-  if [[ "$(business_rows)" == "0" ]]; then
+  local rows
+  # Read first, then decide: a failed query must stop the script, not count as "data present".
+  rows=$(business_rows) || fail "Could not read the demo database (see: ${COMPOSE[*]} logs postgres)."
+  [[ "$rows" =~ ^[0-9]+$ ]] || fail "Unexpected answer from the demo database: '$rows'."
+  if ((rows == 0)); then
     say "Empty database: filling it with demo data…"
     seed
   else

@@ -10,11 +10,11 @@ Setup and commands: README, [Run the demo](../../README.md#run-the-demo).
 - [ ] A second browser window (or a private one) with the device toolbar on (iPhone SE) for the guest's phone view.
 - [ ] Notifications and other apps closed; the laptop does not need the internet.
 
-The demo salon is **Studio Urody Anna** in Kraków: 8 services in three categories, weekly hours Mon–Sat (Thursday from 10:00, Saturday until 14:00), about five weeks of bookings in every status, a training block and a break in the calendar, a day off in two weeks, and a blocked client.
+The demo salon is **Studio Urody Anna** in Kraków: 9 services in three categories (fixed, "from" and "on request" prices), weekly hours Mon–Sat (Thursday from 10:00, Saturday until 14:00), about five weeks of bookings in every status, a training block and a break in the calendar, a day off in two weeks, and a blocked client.
 
 ## 1. The salon's website (guest, phone view)
 
-1. Open the landing: salon description, services with prices, opening hours, contact and map links. Switch PL / EN.
+1. Open the landing: salon description, services with prices, opening hours, contact and social links. Switch PL / EN.
 2. Point out: the page is fast and found by search engines (server-rendered, structured data for Google).
 
 ## 2. A guest books a visit (phone view)
@@ -22,7 +22,7 @@ The demo salon is **Studio Urody Anna** in Kraków: 8 services in three categori
 1. "Zarezerwuj wizytę" → pick a service → a month calendar shows only days with free times → pick a day → a time.
 2. Fill in a name, a phone number and an email you can show (e.g. `ewa@example.com`), accept the privacy policy, book.
 3. The confirmation page: date, time, service, salon contact, "add to calendar" (`.ics` file and Google Calendar). No personal data on the page.
-4. Point out: two guests can never get the same time — the second sees "this time was just taken" and keeps the filled form.
+4. Point out: two guests can never get the same time — the second is told the time was just taken, sees fresh times and keeps the filled form.
 
 ## 3. Emails (Mailpit)
 
@@ -52,13 +52,13 @@ The demo salon is **Studio Urody Anna** in Kraków: 8 services in three categori
 ## 7. Clients, services, settings
 
 1. Clients: search by name or phone digits, the client card with the visit history; **Kamil Wróbel** is blocked (reason, date) and his refused online attempt is listed.
-2. Services: categories, prices "from" / "on request", hide / archive, change of order.
+2. Services: categories, prices "from" / "on request", hide / archive, change of order (drag on the desktop).
 3. Settings: salon profile (what the website shows), working hours and days off, booking rules (lead time, horizon, limit of visits per phone).
 
 ## Closing points
 
-- Built for one master or one salon; more masters, client portal and reminders are planned in the next releases.
-- Runs on the salon's own server with its own domain, daily encrypted backups and monitoring; the salon owns its data (GDPR: export and anonymization of a client).
+- What was shown is the working product for one master or one salon; more masters, a client portal and reminders are planned in the next releases.
+- **Part of the production deployment after the contract (not in this demo yet):** the salon's own server and domain with HTTPS, daily encrypted backups, monitoring with alerts, two-factor login for the admin, and the GDPR tools (export and anonymization of a client). The salon owns its data.
 - Questions to ask: how bookings are taken today, how many masters, which services, the website/domain they have.
 
 ## After the showing

@@ -124,7 +124,12 @@ export async function runSeedDemo(
     });
 
     await db.transaction(async (tx) => {
-      const current = await tx.select({ data: salonSettings.data }).from(salonSettings).limit(1);
+      // A reset starts from the demo profile and the defaults: settings changed during a showing
+      // (booking rules, languages, notifications) do not survive it. A first seed keeps what an
+      // installation already set.
+      const current = options.reset
+        ? []
+        : await tx.select({ data: salonSettings.data }).from(salonSettings).limit(1);
       const settings = SalonSettingsSchema.parse({
         ...(current[0]?.data as object | undefined),
         ...DEMO_SALON,
