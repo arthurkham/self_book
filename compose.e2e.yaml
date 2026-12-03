@@ -1,0 +1,29 @@
+# Throwaway stack for the E2E tests (`pnpm e2e`), layered on compose.yaml + compose.stack.yaml
+# under its own project name (selfbook-e2e). The database lives in memory and starts empty on
+# every run; nothing is published except Caddy on :8090, so the dev stack can keep running.
+# Needs Docker Compose 2.24+ (`!reset` / `!override`).
+
+services:
+  postgres:
+    ports: !reset []
+    volumes: !reset []
+    tmpfs:
+      - /var/lib/postgresql
+
+  mailpit:
+    ports: !reset []
+
+  caddy:
+    ports: !override
+      - '127.0.0.1:8090:80'
+
+  api:
+    environment:
+      APP_ORIGIN: http://localhost:8090
+      # Test-only credentials of a throwaway database (match e2e/tests/support.ts).
+      BOOTSTRAP_ADMIN_EMAIL: e2e-admin@example.com
+      BOOTSTRAP_ADMIN_PASSWORD: e2e-admin-password-123
+
+  web:
+    environment:
+      APP_ORIGIN: http://localhost:8090

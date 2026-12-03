@@ -1,0 +1,259 @@
+// Admin shell: header, main navigation, content column. Mobile-first from 360px (spec §9.2).
+@use 'styles' as *;
+
+.shell {
+  min-height: 100dvh;
+  display: grid;
+  // Header, navigation, content: only the content grows.
+  grid-template-rows: auto auto 1fr;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+
+  @include up(md) {
+    padding-inline: var(--space-6);
+  }
+}
+
+.headerActions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.brandBlock {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.brand {
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.siteLink {
+  font-size: var(--font-size-sm);
+  color: var(--color-muted);
+  text-decoration: none;
+
+  &:hover,
+  &:focus-visible {
+    text-decoration: underline;
+  }
+}
+
+.main {
+  width: 100%;
+  // A grid item: without this, wide content (e.g. the settings tabs) widens the page.
+  min-width: 0;
+  max-width: var(--content-width);
+  margin-inline: auto;
+  padding: var(--space-6) var(--space-4);
+
+  // The calendar uses the full width (ticket 15a); every other screen the content column.
+  &:has([data-layout='wide']) {
+    max-width: none;
+  }
+
+  @include up(md) {
+    padding-inline: var(--space-6);
+  }
+}
+
+// Main navigation: top tabs from md; on the phone the slide-in menu instead.
+.nav {
+  display: none;
+  border-bottom: 1px solid var(--color-border);
+
+  @include up(md) {
+    display: block;
+  }
+}
+
+.navList {
+  @include reset-list;
+
+  display: flex;
+  gap: var(--space-1);
+  padding: 0 var(--space-4);
+}
+
+.navLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-height);
+  padding: 0 var(--space-3);
+  color: var(--color-muted);
+  text-decoration: none;
+  white-space: nowrap;
+  border-bottom: 2px solid transparent;
+
+  &[aria-current='page'] {
+    color: var(--color-text);
+    border-bottom-color: var(--color-primary);
+  }
+
+  &:focus-visible {
+    @include focus-ring(-2px);
+  }
+}
+
+.desktopOnly {
+  display: none;
+
+  @include up(md) {
+    display: contents;
+  }
+}
+
+// "☰" opens the phone menu; the top tabs replace it from md.
+.header .menuToggle {
+  @include up(md) {
+    display: none;
+  }
+}
+
+// Phone menu panel
+.drawerHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 0 var(--space-4) var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+
+  .drawerClose {
+    font-size: var(--font-size-2xl);
+    color: var(--color-muted);
+  }
+}
+
+.drawerList {
+  @include reset-list;
+
+  display: grid;
+  padding: var(--space-2) 0;
+}
+
+.drawerLink {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 0 var(--space-4);
+  color: var(--color-text);
+  text-decoration: none;
+  border-left: 3px solid transparent;
+
+  &[aria-current='page'] {
+    font-weight: var(--font-weight-semibold);
+    background: var(--color-surface);
+    border-left-color: var(--color-primary);
+  }
+
+  &:focus-visible {
+    @include focus-ring(-2px);
+  }
+}
+
+.drawerFooter {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: auto;
+  padding: var(--space-4) var(--space-4) 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.email {
+  overflow-wrap: anywhere;
+}
+
+// "New bookings" badge in the header (spec §5.5)
+.badgeRoot {
+  position: relative;
+}
+
+.badgeButton {
+  position: relative;
+}
+
+.badgeCount {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-bold);
+  line-height: 20px;
+  color: var(--color-on-danger);
+  text-align: center;
+  background: var(--color-danger);
+  border-radius: var(--radius-pill);
+}
+
+.badgePanel {
+  position: absolute;
+  top: calc(100% + var(--space-2));
+  right: 0;
+  z-index: var(--z-popover);
+  display: grid;
+  gap: var(--space-2);
+  width: min(360px, calc(100vw - var(--space-6)));
+  max-height: 70dvh;
+  overflow-y: auto;
+  padding: var(--space-3);
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 15%);
+}
+
+.badgePanelTitle {
+  margin: 0;
+  font-weight: var(--font-weight-semibold);
+}
+
+.badgeList {
+  @include reset-list;
+
+  display: grid;
+}
+
+.badgeItem {
+  display: grid;
+  gap: 2px;
+  min-height: var(--control-height);
+  padding: var(--space-2);
+  color: var(--color-text);
+  text-decoration: none;
+  border-radius: var(--radius);
+
+  &:hover,
+  &:focus-visible {
+    background: var(--color-surface);
+  }
+}
+
+.badgeItemMain {
+  font-weight: var(--font-weight-medium);
+}
+
+// Admin "page not found" (ticket 15a)
+.notFound {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+  padding: var(--space-12) 0;
+}

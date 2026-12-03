@@ -1,0 +1,96 @@
+# Full stack in containers, built from the local source (`pnpm stack:up`).
+# Layered on top of compose.yaml: docker compose -f compose.yaml -f compose.stack.yaml ...
+# Basis for the laptop demo (ticket 16) and the production stack (ticket 21).
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: '5'
+
+x-api-build: &api-build
+  context: .
+  dockerfile: infra/docker/Dockerfile.api
+
+x-database-url: &database-url postgres://${POSTGRES_USER:-selfbook}:${POSTGRES_PASSWORD:-selfbook-dev}@postgres:5432/${POSTGRES_DB:-selfbook}
+
+services:
+  migrate:
+    build: *api-build
+    image: selfbook-api:local
+    command: ['node', 'dist/db/migrate.js']
+    environment:
+      DATABASE_URL: *database-url
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: 'no'
+    logging: *default-logging
+
+  api:
+    build: *api-build
+    image: selfbook-api:local
+    environment:
+      NODE_ENV: production
+      PORT: '3001'
+      LOG_LEVEL: info
+      DATABASE_URL: *database-url
+      APP_ORIGIN: http://localhost:8080
+      # Local http demo only; production always uses Secure cookies (ticket 21).
+      COOKIE_SECURE: 'false'
+      BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
+      # Local demo: every email lands in Mailpit (http://localhost:8025).
+      SMTP_HOST: mailpit
+      SMTP_PORT: '1025'
+      SMTP_SECURE: 'false'
+      MAIL_FROM: Salon <no-reply@localhost>
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3001/api/health/live').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 10s
+    restart: unless-stopped
+    logging: *default-logging
+
+  web:
+    build:
+      context: .
+      dockerfile: infra/docker/Dockerfile.web
+    image: selfbook-web:local
+    environment:
+      API_INTERNAL_URL: http://api:3001
+      APP_ORIGIN: http://localhost:8080
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 10s
+    restart: unless-stopped
+    logging: *default-logging
+
+  caddy:
+    environment:
+      API_UPSTREAM: api:3001
+      WEB_UPSTREAM: web:3000
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_healthy

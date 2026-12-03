@@ -1,0 +1,27 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["DOM", "DOM.Iterable", "ES2024"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "noEmit": true,
+    "allowJs": false,
+    "incremental": true,
+    "types": ["node"],
+    "plugins": [{ "name": "next" }],
+    "paths": {
+      "@/*": ["./src/*"],
+      "@overlay": ["./overlays/default/landing.config.ts"]
+    }
+  },
+  "include": [
+    "next-env.d.ts",
+    "src",
+    "overlays",
+    ".next/types/**/*.ts",
+    "next.config.ts",
+    "vitest.config.mts"
+  ],
+  "exclude": ["node_modules"]
+}

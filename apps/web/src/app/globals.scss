@@ -1,0 +1,20 @@
+// Base styles shared by the public site and the admin. Each side brings its own tokens:
+// the site the overlay's brand tokens (overlays/<client>/theme.css), the admin
+// components/admin/ui/tokens.scss.
+:root {
+  // Inter covers Latin, Latin Extended (PL) and Cyrillic (RU / UA later).
+  --font-sans: 'Inter Variable', system-ui, sans-serif;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  color: var(--brand-text, #1f2328);
+  -webkit-font-smoothing: antialiased;
+}

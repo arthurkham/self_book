@@ -1,0 +1,91 @@
+// Admin design tokens. The admin keeps one neutral look for every client: the overlay's brand
+// tokens (`--brand-*`, overlays/<client>/theme.css) style only the public site.
+//
+// Use a token, never a raw value, in admin styles. Add a token here before a new value is used.
+:root {
+  // Colour: neutrals
+  --color-text: #1f2328;
+  --color-muted: #59636e;
+  --color-border: #d1d9e0;
+  --color-surface: #f6f8fa; // subtle backgrounds: hover, selected, read-only blocks
+  --color-bg: #ffffff; // page, cards, dialogs, controls
+  --color-inverse: #1f2328; // toast background
+  --color-on-inverse: #ffffff;
+
+  // Colour: roles
+  --color-primary: #1f2328;
+  --color-on-primary: #ffffff;
+  --color-danger: #cf222e;
+  --color-on-danger: #ffffff;
+  --color-success: #1a7f37;
+  --color-warning-bg: #fff8c5;
+  --color-warning-border: #d4a72c;
+  --color-attention: #f59e0b; // "not seen yet" ring, FAB focus
+  --color-backdrop: rgb(0 0 0 / 40%);
+
+  // Colour: calendar (values shared with JS in components/admin/calendar/colors.ts)
+  --color-calendar-today: rgb(31 35 40 / 4%);
+  --color-calendar-highlight: rgb(31 35 40 / 8%);
+
+  // Spacing: 4px grid
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+
+  // Typography
+  --font-size-xs: 0.75rem;
+  --font-size-sm: 0.8125rem;
+  --font-size-md: 0.875rem;
+  --font-size-base: 1rem;
+  --font-size-title: 1.0625rem; // section titles
+  --font-size-lg: 1.125rem;
+  --font-size-xl: 1.25rem;
+  --font-size-2xl: 1.5rem;
+  --font-size-3xl: 1.75rem;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+  --line-height-tight: 1.3;
+
+  // Shape and sizing
+  --radius: 8px;
+  --radius-sm: 6px;
+  --radius-pill: 999px;
+  --control-height: 44px; // touch target (spec §9.2)
+  --control-height-sm: 36px; // pointer-only controls
+  --content-width: 960px;
+
+  // Focus
+  --focus-ring: 2px solid var(--color-primary);
+  --focus-offset: 2px;
+
+  // Elevation
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 10%);
+  --shadow-md: 0 8px 24px rgb(0 0 0 / 15%);
+  --shadow-lg: 0 20px 50px rgb(0 0 0 / 25%);
+
+  // Layers
+  --z-raised: 1;
+  --z-sticky: 10;
+  --z-popover: 20;
+  --z-toast: 1000;
+
+  // Motion
+  --duration-fast: 180ms;
+  --easing-out: ease-out;
+
+  // Breakpoints are Sass values (media queries cannot read custom properties):
+  // src/styles/_breakpoints.scss
+}
+
+body {
+  color: var(--color-text);
+  background: var(--color-bg);
+  // A dark system theme must not darken native controls (ticket 15a).
+  color-scheme: light;
+}

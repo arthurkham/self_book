@@ -1,0 +1,185 @@
+@use 'styles' as *;
+
+// Page header
+.pageHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.pageTitle {
+  margin: 0;
+  font-size: var(--font-size-2xl);
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+// Section
+.section {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.sectionHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: var(--font-size-title);
+}
+
+// Panel: the same card as a Fieldset
+.panel {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+  padding: var(--space-5) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+
+  @include up(md) {
+    padding: var(--space-6);
+  }
+}
+
+// Stack, inline
+.stack {
+  display: grid;
+  min-width: 0;
+}
+
+.gap-sm {
+  gap: var(--space-2);
+}
+
+.gap-md {
+  gap: var(--space-4);
+}
+
+.gap-lg {
+  gap: var(--space-6);
+}
+
+.inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+// Sticky save bar: the action on the right from md, full width on the phone
+.stickyActions {
+  position: sticky;
+  bottom: 0;
+  z-index: var(--z-sticky);
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) 0;
+  background: var(--color-bg);
+  border-top: 1px solid var(--color-border);
+
+  @include up(md) {
+    grid-template-columns: 1fr auto;
+    align-items: center;
+  }
+}
+
+.stickyMain {
+  display: grid;
+
+  @include up(md) {
+    grid-column: 2;
+    grid-row: 1;
+    min-width: 160px;
+  }
+}
+
+.stickyStatus {
+  display: grid;
+  gap: var(--space-1);
+}
+
+// Card
+.card {
+  padding: 28px var(--space-6);
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+// Description list
+.dl {
+  display: grid;
+  margin: 0;
+
+  dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+
+  a {
+    color: inherit;
+  }
+}
+
+.dlStacked {
+  gap: var(--space-3);
+
+  dt {
+    font-size: var(--font-size-sm);
+    color: var(--color-muted);
+  }
+
+  dd {
+    margin-top: 2px;
+  }
+}
+
+.dlInline {
+  gap: 6px;
+
+  .dlItem {
+    display: grid;
+    grid-template-columns: minmax(120px, max-content) 1fr;
+    gap: var(--space-4);
+  }
+
+  dt {
+    color: var(--color-muted);
+  }
+
+  dd {
+    font-weight: var(--font-weight-medium);
+  }
+}
+
+.columns3 {
+  @include up(md) {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+// Bordered list with dividers
+.list {
+  @include reset-list;
+
+  display: grid;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+
+  > li + li {
+    border-top: 1px solid var(--color-border);
+  }
+}

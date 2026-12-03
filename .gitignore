@@ -1,0 +1,24 @@
+# Local notes and logs
+.local-notes/
+*.log
+
+# Env files (examples are committed)
+.env*
+!.env.example
+!.env.demo.example
+
+# Dependencies and build output
+node_modules/
+dist/
+.next/
+coverage/
+e2e/test-results/
+e2e/playwright-report/
+*.tsbuildinfo
+next-env.d.ts
+
+# Overlay copied in by the Docker build (infra/docker/Dockerfile.web)
+apps/web/overlays/active/
+
+# OS
+.DS_Store

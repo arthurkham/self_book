@@ -1,0 +1,79 @@
+// FullCalendar look, through its CSS variables and our own event classes only (spec §9.1).
+
+.calendar {
+  --fc-classic-border: var(--color-border);
+  --fc-classic-foreground: var(--color-text);
+  --fc-classic-muted-foreground: var(--color-muted);
+  --fc-classic-today: var(--color-calendar-today);
+  --fc-classic-now: var(--color-danger);
+  --fc-classic-primary: var(--color-primary);
+  --fc-classic-highlight: var(--color-calendar-highlight);
+
+  font-size: var(--font-size-md);
+
+  // List (phone week): no ring, wrap long titles instead of cutting them.
+  &[data-view^='list'] {
+    .isNew {
+      box-shadow: none;
+      font-weight: var(--font-weight-semibold);
+    }
+
+    .booking * {
+      overflow: visible;
+      white-space: normal;
+      text-overflow: clip;
+    }
+  }
+}
+
+// Bookings (colours come from the event options in admin-calendar.tsx).
+.booking {
+  cursor: pointer;
+}
+
+.statusCANCELLED {
+  text-decoration: line-through;
+  opacity: 0.75;
+}
+
+// Not yet seen by the admin: a ring around the event.
+.isNew {
+  box-shadow:
+    0 0 0 2px var(--color-bg),
+    0 0 0 4px var(--color-attention);
+}
+
+// Time blocks: not bookable, shown muted; click to edit.
+.block {
+  cursor: pointer;
+}
+
+// Phone month view: number of bookings per day.
+.count {
+  justify-content: center;
+  font-weight: var(--font-weight-semibold);
+  text-align: center;
+  cursor: pointer;
+}
+
+// Two-line booking events in the day / week grid (ticket 15a)
+.eventBody {
+  // Short events show only the first line: clip to the event's own height.
+  min-width: 0;
+  min-height: 0;
+  max-height: 100%;
+  overflow: hidden;
+  padding: 1px 2px;
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-tight);
+}
+
+.eventLine {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.eventTime {
+  font-weight: var(--font-weight-semibold);
+}

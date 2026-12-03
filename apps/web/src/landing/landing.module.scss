@@ -1,0 +1,263 @@
+// Core landing styles. All brand values come from the overlay's theme tokens (`--brand-*`).
+@use 'styles' as *;
+
+.page {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  color: var(--brand-text);
+  background: var(--brand-surface);
+  font-family: var(--brand-font-body);
+}
+
+.container {
+  width: 100%;
+  max-width: 1080px;
+  margin: 0 auto;
+  padding-inline: 20px;
+
+  @include up(md) {
+    padding-inline: 32px;
+  }
+}
+
+.section {
+  padding: 56px 0;
+
+  @include up(md) {
+    padding: 80px 0;
+  }
+}
+
+.sectionTitle {
+  margin: 0 0 20px;
+  font-family: var(--brand-font-heading);
+  font-size: clamp(1.5rem, 1.2rem + 1.2vw, 2rem);
+}
+
+// Hero
+.hero {
+  position: relative;
+  isolation: isolate;
+  min-height: min(78dvh, 640px);
+  display: grid;
+  align-items: end;
+  color: var(--brand-on-primary);
+  background: var(--brand-primary);
+
+  // Darkens the bottom of the photo so the text stays readable.
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(180deg, transparent 30%, rgb(0 0 0 / 45%));
+  }
+}
+
+.heroImage {
+  z-index: -2;
+  object-fit: cover;
+}
+
+.heroContent {
+  padding-block: 48px;
+}
+
+.logo {
+  width: 72px;
+  height: 72px;
+  margin-bottom: 16px;
+}
+
+.heroTitle {
+  margin: 0 0 8px;
+  font-family: var(--brand-font-heading);
+  font-size: clamp(2rem, 1.4rem + 3vw, 3.5rem);
+  line-height: 1.1;
+}
+
+.heroSubtitle {
+  margin: 0 0 24px;
+  font-size: 1.125rem;
+  opacity: 0.9;
+}
+
+.ctaRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.cta,
+.ctaSecondary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 12px 22px;
+  font-weight: 600;
+  text-decoration: none;
+  border-radius: var(--brand-radius);
+}
+
+.cta {
+  color: var(--brand-primary);
+  background: var(--brand-on-primary);
+}
+
+.ctaSecondary {
+  color: var(--brand-on-primary);
+  border: 1px solid currentcolor;
+}
+
+.bookLink {
+  margin-top: 6px;
+  padding: 6px 12px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--brand-on-primary);
+  text-decoration: none;
+  background: var(--brand-primary);
+  border-radius: var(--brand-radius);
+}
+
+.cta,
+.ctaSecondary,
+.bookLink,
+.link {
+  &:focus-visible {
+    outline: 2px solid var(--brand-accent);
+    outline-offset: 3px;
+  }
+}
+
+// About
+.prose {
+  max-width: 68ch;
+  font-size: 1.0625rem;
+  line-height: 1.65;
+
+  p {
+    margin: 0 0 1em;
+  }
+}
+
+// Contact
+.contactGrid {
+  display: grid;
+  gap: 24px;
+
+  @include up(md) {
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  }
+}
+
+.contactItem {
+  margin: 0;
+}
+
+.contactLabel {
+  margin: 0 0 4px;
+  font-size: 0.875rem;
+  color: var(--brand-muted);
+}
+
+.openingHours {
+  display: grid;
+  gap: 4px;
+  max-width: 22rem;
+  margin: 0;
+}
+
+.openingHoursRow {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 12px;
+
+  dd {
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.link {
+  color: inherit;
+  text-underline-offset: 3px;
+}
+
+.socials {
+  @include reset-list;
+
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+}
+
+// Footer
+.footer {
+  margin-top: auto;
+  padding: 24px 0;
+  font-size: 0.875rem;
+  color: var(--brand-muted);
+  border-top: 1px solid rgb(0 0 0 / 8%);
+}
+
+.footerRow {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+// Services (price list)
+.serviceGroups {
+  display: grid;
+  gap: 32px;
+}
+
+.serviceGroupTitle {
+  margin: 0 0 8px;
+  font-family: var(--brand-font-heading);
+  font-size: 1.125rem;
+  color: var(--brand-muted);
+}
+
+.serviceList {
+  @include reset-list;
+}
+
+.serviceItem {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 0;
+  border-bottom: 1px solid rgb(0 0 0 / 8%);
+}
+
+.serviceItemName {
+  margin: 0;
+  font-weight: 600;
+}
+
+.serviceItemDescription {
+  margin: 4px 0 0;
+  font-size: 0.9375rem;
+  color: var(--brand-muted);
+}
+
+.serviceItemMeta {
+  display: grid;
+  justify-items: end;
+  align-content: start;
+  gap: 2px;
+  font-size: 0.875rem;
+  color: var(--brand-muted);
+  white-space: nowrap;
+}
+
+.serviceItemPrice {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--brand-text);
+}

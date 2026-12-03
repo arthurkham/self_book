@@ -1,0 +1,12 @@
+/* Brand tokens of the default overlay. Client overlays override these values only. */
+:root {
+  --brand-primary: #6d4c41;
+  --brand-on-primary: #ffffff;
+  --brand-accent: #c8a27a;
+  --brand-surface: #faf7f4;
+  --brand-text: #2b2420;
+  --brand-muted: #6f6259;
+  --brand-radius: 12px;
+  --brand-font-heading: var(--font-sans);
+  --brand-font-body: var(--font-sans);
+}

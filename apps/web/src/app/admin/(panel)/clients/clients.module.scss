@@ -1,0 +1,66 @@
+// Clients list and client card: row layout only, the controls come from the UI kit.
+@use 'styles' as *;
+
+.row,
+.rejection {
+  display: grid;
+  gap: 2px;
+  padding: var(--space-3) 14px;
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.row {
+  min-height: var(--control-height);
+
+  &:hover {
+    background: var(--color-surface);
+  }
+
+  &:focus-visible {
+    @include focus-ring;
+  }
+
+  // Fixed fractions (not `auto`), so the columns line up across rows (ticket 15a).
+  @include up(md) {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.6fr) minmax(0, 1.1fr);
+    align-items: center;
+    gap: var(--space-4);
+  }
+}
+
+.name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: var(--font-weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.meta {
+  font-size: var(--font-size-md);
+  color: var(--color-muted);
+  overflow-wrap: anywhere;
+}
+
+.status {
+  margin-top: var(--space-1);
+
+  @include up(md) {
+    margin: 0;
+  }
+}
+
+.back {
+  justify-self: start;
+  color: var(--color-muted);
+  text-decoration: none;
+}
+
+.nameLine {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}

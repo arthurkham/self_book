@@ -1,0 +1,36 @@
+// Breakpoints. Layouts are mobile-first from 360px (spec §9.2); these widths switch them up.
+// Media queries cannot read CSS custom properties, so the widths live here as Sass values.
+@use 'sass:map';
+
+$breakpoints: (
+  sm: 560px,
+  md: 768px,
+);
+
+@function -width($name) {
+  @if not map.has-key($breakpoints, $name) {
+    @error 'Unknown breakpoint `#{$name}`; use one of #{map.keys($breakpoints)}.';
+  }
+  @return map.get($breakpoints, $name);
+}
+
+/// Styles from the breakpoint up: `@include up(md) { … }`.
+@mixin up($name) {
+  @media (min-width: -width($name)) {
+    @content;
+  }
+}
+
+/// Styles below the breakpoint only: `@include down(md) { … }`.
+@mixin down($name) {
+  @media (max-width: -width($name) - 1px) {
+    @content;
+  }
+}
+
+/// A mouse or trackpad that can hover (not a touch screen).
+@mixin can-hover {
+  @media (hover: hover) {
+    @content;
+  }
+}

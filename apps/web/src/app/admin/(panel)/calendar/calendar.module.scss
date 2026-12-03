@@ -1,0 +1,207 @@
+// Calendar screen and its dialogs: layout only, the controls come from the UI kit.
+// Mobile-first, checked at 360px (spec §9.2).
+@use 'styles' as *;
+
+.screen {
+  display: grid;
+  gap: var(--space-3);
+}
+
+// Phone: view switch on its own full-width row, then ‹ Today › and the title.
+.toolbar {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-areas:
+    'views views'
+    'nav title';
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+
+  @include up(md) {
+    grid-template-columns: auto 1fr auto;
+    grid-template-areas: 'nav title views';
+  }
+}
+
+.nav {
+  grid-area: nav;
+  display: flex;
+  gap: var(--space-1);
+}
+
+.views {
+  grid-area: views;
+}
+
+.title {
+  grid-area: title;
+  margin: 0;
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-semibold);
+
+  &::first-letter {
+    text-transform: uppercase;
+  }
+
+  @include up(md) {
+    font-size: var(--font-size-lg);
+  }
+}
+
+// Legend and "Show cancelled"
+.optionsRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-4);
+}
+
+.legend {
+  @include reset-list;
+
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  font-size: var(--font-size-sm);
+  color: var(--color-muted);
+
+  li {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+}
+
+.swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+
+.swatchNew {
+  background: transparent;
+  border: 2px solid var(--color-attention);
+}
+
+.calendarLoading {
+  min-height: 480px;
+  background: var(--color-surface);
+  border-radius: var(--radius);
+}
+
+// Floating "+" button (spec §9.1: create via FAB).
+.screen .fab {
+  position: fixed;
+  right: var(--space-5);
+  bottom: calc(var(--space-5) + env(safe-area-inset-bottom));
+  z-index: var(--z-sticky);
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  font-size: var(--font-size-3xl);
+  line-height: 1;
+  border-radius: 50%;
+  box-shadow: 0 6px 16px rgb(0 0 0 / 25%);
+
+  &:focus-visible {
+    outline: 3px solid var(--color-attention);
+    outline-offset: 3px;
+  }
+}
+
+// Booking card
+.clientLine {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+.preLine {
+  white-space: pre-line;
+}
+
+.dangerZone {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border);
+}
+
+// Dialog forms: a date + time pair under one legend
+.rangeFields {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.rangeLegend,
+.label {
+  margin: 0;
+  padding: 0;
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-medium);
+}
+
+.rangeLegend {
+  margin-bottom: var(--space-1);
+}
+
+.warningList {
+  padding-left: var(--space-5);
+}
+
+// Manual booking: client picker
+.clientBox {
+  display: grid;
+  gap: var(--space-1);
+  padding: 10px var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.clientActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+.clientResults {
+  @include reset-list;
+
+  display: grid;
+  gap: 2px;
+
+  .newClientButton {
+    min-height: var(--control-height);
+  }
+}
+
+.clientOption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  width: 100%;
+  min-height: var(--control-height);
+  padding: var(--space-2) 10px;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: transparent;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  cursor: pointer;
+
+  &:hover,
+  &:focus-visible {
+    background: var(--color-surface);
+  }
+
+  &:focus-visible {
+    @include focus-ring;
+  }
+}

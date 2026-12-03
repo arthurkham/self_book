@@ -1,0 +1,77 @@
+// Services and categories rows. Controls come from the UI kit.
+@use 'styles' as *;
+
+.itemRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+
+// The whole row text opens the editor (a link for services, a button for categories).
+.itemMain {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--control-height);
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  text-decoration: none;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+
+  &:focus-visible {
+    @include focus-ring;
+  }
+}
+
+.itemTitle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.itemName {
+  font-weight: var(--font-weight-semibold);
+
+  .itemMain:hover &,
+  .itemMain:focus-visible & {
+    text-decoration: underline;
+  }
+}
+
+.itemMeta {
+  display: block;
+  font-size: var(--font-size-md);
+  color: var(--color-muted);
+}
+
+.secondaryName {
+  color: var(--color-muted);
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+
+  > :first-child {
+    @include down(md) {
+      width: 100%;
+    }
+  }
+
+  // "Change order" is for touch screens, which have no drag handle (ticket 15a). Hidden only
+  // when the browser reports no touch input at all; a browser that does not know
+  // `any-pointer` skips the whole query and keeps the button.
+  .reorderButton {
+    @media not all and (any-pointer: coarse) {
+      display: none;
+    }
+  }
+}

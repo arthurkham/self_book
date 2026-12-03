@@ -1,0 +1,124 @@
+@use 'styles' as *;
+
+.field {
+  display: grid;
+  gap: 6px;
+}
+
+.label {
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-medium);
+}
+
+.hint {
+  display: block;
+  margin: 0;
+  font-size: var(--font-size-sm);
+  font-weight: normal;
+  color: var(--color-muted);
+}
+
+.error {
+  margin: 0;
+  font-size: var(--font-size-md);
+  color: var(--color-danger);
+}
+
+// Input, textarea, select
+.control {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--control-height);
+  padding: 10px var(--space-3);
+  font: inherit;
+  color: inherit;
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+
+  &:focus-visible {
+    @include focus-ring(1px);
+  }
+
+  &[aria-invalid='true'] {
+    border-color: var(--color-danger);
+  }
+
+  &:disabled {
+    color: var(--color-muted);
+    background: var(--color-surface);
+  }
+}
+
+.textarea {
+  resize: vertical;
+}
+
+// Checkbox and radio: the label and the input are one tap target.
+.checkbox {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  min-height: var(--control-height);
+  cursor: pointer;
+
+  input {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    margin: 2px 0 0;
+  }
+}
+
+// Smaller and muted, for view options such as "Show cancelled".
+.compact {
+  gap: var(--space-2);
+  align-items: center;
+  font-size: var(--font-size-md);
+  color: var(--color-muted);
+
+  input {
+    width: 18px;
+    height: 18px;
+    margin: 0;
+  }
+}
+
+.radioGroup {
+  display: grid;
+  gap: var(--space-1);
+}
+
+// Fieldset: a bordered card with a legend
+.fieldset {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-5) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+
+  @include up(md) {
+    padding: var(--space-6);
+  }
+}
+
+.legend {
+  padding: 0 6px;
+  font-weight: var(--font-weight-semibold);
+}
+
+// Two fields side by side from md, stacked on the phone.
+.row {
+  display: grid;
+  gap: var(--space-4);
+
+  @include up(md) {
+    grid-template-columns: 1fr 2fr;
+  }
+}
+
+.srOnly {
+  @include visually-hidden;
+}

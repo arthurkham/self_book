@@ -1,0 +1,27 @@
+# syntax=docker/dockerfile:1
+# API image, also used by the one-shot `migrate` service.
+# Local/demo quality: the runtime stage still carries dev dependencies. Slimmed in ticket 21.
+
+FROM node:26-bookworm-slim AS base
+RUN npm install -g pnpm@12.23.0
+WORKDIR /app
+
+FROM base AS build
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
+COPY packages/contracts/package.json packages/contracts/
+COPY apps/api/package.json apps/api/
+RUN pnpm install --frozen-lockfile --filter "@selfbook/api..."
+COPY packages/contracts packages/contracts
+COPY apps/api apps/api
+# Files keep their host permissions through COPY; a file that is private on the host (0600)
+# would be unreadable for the `node` user at runtime. Make the sources world-readable.
+RUN chmod -R a+rX package.json packages/contracts apps/api
+RUN pnpm --filter @selfbook/contracts build && pnpm --filter @selfbook/api build
+
+FROM node:26-bookworm-slim AS runtime
+ENV NODE_ENV=production
+COPY --from=build /app /app
+WORKDIR /app/apps/api
+USER node
+EXPOSE 3001
+CMD ["node", "dist/main.js"]

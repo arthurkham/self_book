@@ -1,0 +1,165 @@
+# selfbook
+
+Turnkey online booking and salon management app for a single master or salon.
+NestJS API + Next.js web app + PostgreSQL, deployed with Docker Compose on a single VPS.
+
+- Specification: [`docs/specs/release-1-mvp.md`](docs/specs/release-1-mvp.md)
+- Architecture decisions: [`docs/adr/`](docs/adr/)
+- Tickets: [`docs/tickets/`](docs/tickets/)
+
+## Repository layout
+
+```
+apps/api            NestJS API (served under /api)
+apps/web            Next.js app: landing (/) and admin (/admin)
+packages/contracts  Zod schemas shared by API and web
+e2e                 Playwright end-to-end tests
+docs                Specification, ADRs, tickets
+infra/caddy         Caddyfile (single-origin routing)
+infra/docker        Dockerfiles
+compose.yaml        Local infrastructure: PostgreSQL, Mailpit, Caddy
+compose.stack.yaml  Full stack in containers (layered on compose.yaml)
+```
+
+## Prerequisites
+
+- **Node.js 26** (version pinned in `.nvmrc`): `nvm install && nvm use`
+- **pnpm 12**: `npm install -g pnpm@12.23.0`
+- **Docker Desktop** (or another Docker engine), running
+
+## First run
+
+```bash
+cp .env.example .env     # local development values only
+pnpm install
+pnpm infra:up            # PostgreSQL, Mailpit, Caddy in Docker
+pnpm db:migrate          # apply database migrations
+pnpm dev                 # API + web on the host with hot reload
+```
+
+Open <http://localhost:8080> for the salon landing page and <http://localhost:8080/admin> for the
+admin panel (see [Admin login](#admin-login)). `pnpm seed:demo` fills the app with demo data.
+
+## Daily development
+
+```bash
+pnpm infra:up            # once per session (no-op if already running)
+pnpm dev
+```
+
+| URL                                       | What                                         |
+| ----------------------------------------- | -------------------------------------------- |
+| <http://localhost:8080>                   | The app through Caddy — always use this one  |
+| <http://localhost:8080/admin>             | Admin panel (login with the dev credentials) |
+| <http://localhost:8080/api/health/system> | Overall system status                        |
+| <http://localhost:8025>                   | Mailpit: every email sent locally            |
+| <http://localhost:8080/admin/ui>          | Admin UI kit: every component (dev only)     |
+
+The apps also listen directly on `:3000` (web) and `:3001` (API), but cookies and routing
+behave as in production only through Caddy on `:8080`.
+
+The Docker ports (PostgreSQL, Mailpit, Caddy) are published on `127.0.0.1` only, so the dev
+database and the demo emails are never reachable from the Wi-Fi the laptop is on.
+
+`pnpm infra:down` stops the containers; the database volume is kept.
+
+### Admin login
+
+On its first start the API creates the single SUPER_ADMIN from `BOOTSTRAP_ADMIN_EMAIL` /
+`BOOTSTRAP_ADMIN_PASSWORD` (see `.env.example`: `admin@example.com` / `change-me-dev-password`).
+Once the account exists these values are ignored; changing them does not change the password.
+To start over locally, reset the database: `pnpm infra:down -v && pnpm infra:up && pnpm db:migrate`.
+
+### Demo data
+
+```bash
+pnpm seed:demo           # fills an empty database: salon, services, clients, ~5 weeks of bookings
+pnpm seed:demo --reset   # replaces existing business data (the admin account is kept)
+```
+
+Dates are relative to today; past bookings appear in every status. The script refuses a database
+that already holds services, clients or bookings unless `--reset` is given, and never runs with
+`NODE_ENV=production`.
+
+## Full stack in containers
+
+Builds the API and web images from the local source and runs everything in Docker, the
+way it will run on a server:
+
+```bash
+pnpm dev                 # stop it first if running (ports 3000/3001 are not needed here)
+pnpm stack:up            # build images, run migrations, start api + web + caddy
+docker compose -f compose.yaml -f compose.stack.yaml ps
+pnpm stack:down
+```
+
+## Salon settings & client overlays
+
+- The salon profile is edited in the admin at `/admin/settings/salon`; the landing shows changes
+  within about 10 seconds.
+- Timezone and currency are fixed per installation and not editable in the admin. To change them,
+  update the database directly, e.g.:
+  `UPDATE salon_settings SET data = data || '{"timezone":"Europe/Warsaw","currency":"PLN"}'::jsonb;`
+- Landing look per client comes from an overlay: `apps/web/overlays/default` is the core one
+  (`landing.config.ts`, `theme.css`, `assets/`). Locally pick another with
+  `OVERLAY_PATH=overlays/<name> pnpm dev` (folder inside `apps/web`); for the Docker image pass
+  `--build-arg OVERLAY_DIR=<folder in the build context>`.
+
+## Admin UI kit
+
+Admin screens are built only from the components in `apps/web/src/components/admin/ui`
+(buttons, form fields, dialogs, menus, tabs, badges, layout) and the design tokens in its
+`tokens.scss`; a screen's own CSS Module (`.module.scss`) holds layout only and uses tokens, not raw values.
+See [ADR-0002](docs/adr/0002-admin-ui-kit.md) and the showcase at `/admin/ui` (dev only).
+
+## Styles
+
+Sass (SCSS) with CSS Modules: every component or screen has its own `*.module.scss`.
+Design values stay CSS custom properties (admin `tokens.scss`, the overlay's `--brand-*` in
+`theme.css`); Sass adds only what CSS lacks, from `apps/web/src/styles`: breakpoint mixins
+(`@include up(md)`), shared mixins (`focus-ring`, `visually-hidden`, `reset-list`) and nesting.
+Import them with `@use 'styles' as *;` (Sass load path `apps/web/src`, set in `next.config.ts`). See
+[ADR-0003](docs/adr/0003-sass.md).
+
+## Database migrations
+
+- Schema lives in `apps/api/src/db/schema.ts`; generate a migration with `pnpm db:generate`.
+- Constraints drizzle-kit cannot express (extensions, `EXCLUDE`) go into hand-written SQL
+  migrations: `pnpm --filter @selfbook/api exec drizzle-kit generate --custom --name <name>`.
+- Migrations follow expand → contract (spec §19).
+
+## Checks
+
+```bash
+pnpm lint
+pnpm typecheck
+pnpm test:unit           # no Docker needed
+pnpm test:int            # integration tests only (Docker must be running)
+pnpm test                # all tests (Docker must be running)
+```
+
+GitHub Actions (`.github/workflows/ci.yml`) runs the same checks, the integration tests and the
+E2E suite on every push and pull request.
+
+Integration tests (`*.int.test.ts`) start a throwaway PostgreSQL with Testcontainers.
+To use an already running PostgreSQL server instead (e.g. a CI service container), set
+`TEST_DATABASE_URL` to a superuser connection URL: each test file then creates and drops its own
+database there.
+
+## E2E tests
+
+Playwright tests of the main user paths, tagged by module (`@booking`, `@auth`). They run against
+a throwaway Compose stack (project `selfbook-e2e`, <http://localhost:8090>) whose database lives
+in memory and starts empty on every run; your dev database and the dev stack are not touched.
+
+```bash
+pnpm --filter @selfbook/e2e exec playwright install chromium   # once per machine
+pnpm e2e                    # build, start, test, remove the stack (Docker must be running)
+pnpm e2e --grep @booking    # one module only
+```
+
+On failure, traces and screenshots are in `e2e/test-results/`; open a trace with
+`pnpm --filter @selfbook/e2e exec playwright show-trace <path to trace.zip>`.
+To run the tests against another running stack, set `E2E_BASE_URL` (and `E2E_ADMIN_EMAIL` /
+`E2E_ADMIN_PASSWORD`) and call `pnpm --filter @selfbook/e2e e2e`. (The package has no `test`
+script on purpose, so `pnpm test` never needs the E2E stack.)

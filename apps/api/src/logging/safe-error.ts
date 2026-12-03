@@ -1,0 +1,63 @@
+// Error details that are safe to log (spec §16: no PII in logs, ticket 15b).
+//
+// Error messages are never logged: Drizzle puts the SQL parameters into its message
+// (`Failed query: …\nparams: Anna Nowak,+48500100200,…`), and pg puts row values into `detail`
+// (`Key (phone)=(+48500100200) already exists.`). Only an allowlist of fields is kept: the
+// error class, the SQLSTATE, the constraint name and the stack frames (`at …` lines).
+
+export interface SafeErrorFields {
+  errorClass: string;
+  /** Class of the innermost wrapped error (`cause`), when there is one. */
+  causeClass?: string;
+  sqlState?: string;
+  constraint?: string;
+  /** Stack frames only: the first stack lines repeat the message and are dropped. */
+  frames: string[];
+}
+
+const MAX_DEPTH = 5;
+const MAX_FRAMES = 15;
+const SQLSTATE = /^[0-9A-Z]{5}$/;
+/** Constraint and index names are identifiers we define; anything else is not trusted. */
+const IDENTIFIER = /^[a-z_][a-z0-9_]{0,62}$/;
+
+function className(err: unknown): string {
+  if (err instanceof Error) return err.constructor?.name || err.name || 'Error';
+  return err === null ? 'null' : typeof err;
+}
+
+export function safeErrorFields(err: unknown): SafeErrorFields {
+  const fields: SafeErrorFields = { errorClass: className(err), frames: [] };
+  let e: unknown = err;
+  for (let depth = 0; e && typeof e === 'object' && depth < MAX_DEPTH; depth++) {
+    const { code, constraint } = e as { code?: unknown; constraint?: unknown };
+    if (!fields.sqlState && typeof code === 'string' && SQLSTATE.test(code)) {
+      fields.sqlState = code;
+    }
+    if (!fields.constraint && typeof constraint === 'string' && IDENTIFIER.test(constraint)) {
+      fields.constraint = constraint;
+    }
+    if (depth > 0) fields.causeClass = className(e);
+    e = (e as { cause?: unknown }).cause;
+  }
+  if (err instanceof Error && typeof err.stack === 'string') {
+    fields.frames = err.stack
+      .split('\n')
+      .filter((line) => /^\s+at /.test(line))
+      .slice(0, MAX_FRAMES)
+      .map((line) => line.trim());
+  }
+  return fields;
+}
+
+/** One log message: `<context>: <class> (cause …, SQLSTATE …, constraint …)` plus the frames. */
+export function describeError(context: string, err: unknown): string {
+  const f = safeErrorFields(err);
+  const extra = [
+    f.causeClass && `cause ${f.causeClass}`,
+    f.sqlState && `SQLSTATE ${f.sqlState}`,
+    f.constraint && `constraint ${f.constraint}`,
+  ].filter(Boolean);
+  const head = `${context}: ${f.errorClass}${extra.length > 0 ? ` (${extra.join(', ')})` : ''}`;
+  return [head, ...f.frames.map((frame) => `    ${frame}`)].join('\n');
+}

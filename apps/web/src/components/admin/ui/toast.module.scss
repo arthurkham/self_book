@@ -1,0 +1,35 @@
+.region {
+  position: fixed;
+  right: var(--space-4);
+  bottom: var(--space-4);
+  left: var(--space-4);
+  z-index: var(--z-toast);
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.toast {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  max-width: 480px;
+  padding: var(--space-3) var(--space-4);
+  color: var(--color-on-inverse);
+  background: var(--color-inverse);
+  border-radius: var(--radius);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 25%);
+  pointer-events: auto;
+}
+
+.close {
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0;
+  font: inherit;
+  font-size: var(--font-size-xl);
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}

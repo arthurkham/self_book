@@ -1,0 +1,629 @@
+{
+  "admin": {
+    "metaTitle": "Panel administracyjny",
+    "login": {
+      "title": "Logowanie do panelu",
+      "email": "E-mail",
+      "password": "Hasło",
+      "submit": "Zaloguj się",
+      "submitting": "Logowanie…",
+      "errors": {
+        "emailInvalid": "Podaj prawidłowy adres e-mail.",
+        "passwordRequired": "Podaj hasło.",
+        "invalidCredentials": "Nieprawidłowy e-mail lub hasło.",
+        "tooManyAttempts": "Zbyt wiele prób logowania. Spróbuj ponownie za kilka minut.",
+        "unexpected": "Coś poszło nie tak. Spróbuj ponownie."
+      }
+    },
+    "shell": {
+      "title": "Panel",
+      "signedInAs": "Zalogowano jako {email}",
+      "logout": "Wyloguj się",
+      "viewSite": "Zobacz stronę",
+      "account": "Konto"
+    },
+    "nav": {
+      "label": "Nawigacja panelu",
+      "calendar": "Kalendarz",
+      "clients": "Klienci",
+      "services": "Usługi",
+      "settings": "Ustawienia"
+    },
+    "error": {
+      "title": "Nie udało się załadować panelu",
+      "description": "Serwer jest chwilowo niedostępny. Spróbuj ponownie za chwilę.",
+      "retry": "Spróbuj ponownie"
+    },
+    "salonSettings": {
+      "title": "Profil salonu",
+      "sections": {
+        "basics": "Podstawowe informacje",
+        "contact": "Kontakt i adres",
+        "links": "Linki",
+        "privacy": "Polityka prywatności",
+        "languages": "Języki",
+        "booking": "Zasady rezerwacji",
+        "notifications": "Powiadomienia",
+        "fixed": "Ustawienia stałe"
+      },
+      "fields": {
+        "name": "Nazwa salonu",
+        "description": "Opis ({locale})",
+        "phone": "Telefon",
+        "email": "E-mail",
+        "street": "Ulica i numer",
+        "postalCode": "Kod pocztowy",
+        "city": "Miasto",
+        "country": "Kraj",
+        "links": {
+          "website": "Strona WWW",
+          "instagram": "Instagram",
+          "facebook": "Facebook",
+          "tiktok": "TikTok",
+          "map": "Link do mapy"
+        },
+        "privacyPolicy": "Treść polityki prywatności ({locale})",
+        "landingLanguage": "Język strony salonu",
+        "adminLanguage": "Język panelu",
+        "slotStepMin": "Krok terminów",
+        "minLeadTimeMin": "Minimalne wyprzedzenie rezerwacji (minuty)",
+        "horizonDays": "Rezerwacje do (dni naprzód)",
+        "allowBufferPastClosing": "Przerwa po usłudze może wykraczać poza godziny pracy",
+        "maxActiveFutureBookingsPerPhone": "Maks. aktywnych rezerwacji na jeden numer telefonu",
+        "timezone": "Strefa czasowa",
+        "currency": "Waluta",
+        "separateNotificationEmail": "Osobny e-mail do powiadomień",
+        "notificationEmail": "E-mail do powiadomień o rezerwacjach"
+      },
+      "hints": {
+        "paragraphs": "Akapity oddziel pustą linią.",
+        "phone": "Numer bez kierunkowego zostanie uznany za polski (+48).",
+        "country": "Dwuliterowy kod kraju, np. PL.",
+        "map": "Puste pole: link do mapy zostanie utworzony z adresu.",
+        "privacy": "Zwykły tekst, akapity oddziel pustą linią. Puste pole: na stronie widoczny będzie ogólny szablon.",
+        "minLeadTimeMin": "Np. 120 = najwcześniej 2 godziny od teraz.",
+        "allowBufferPastClosing": "Np. usługa kończy się o zamknięciu, a sprzątanie po niej trwa dłużej.",
+        "maxActiveFutureBookingsPerPhone": "Chroni przed spamem: kolejna rezerwacja z tego numeru zostanie odrzucona.",
+        "fixed": "Te ustawienia są stałe dla salonu. Zmienić je może tylko administrator techniczny.",
+        "landingDelay": "Zmiany na stronie salonu pojawią się w ciągu kilku sekund.",
+        "notifications": "Po każdej rezerwacji online wyślemy e-mail ze szczegółami wizyty i danymi klienta. Domyślnie trafia on na adres, którym logujesz się do panelu.",
+        "separateNotificationEmail": "Np. wspólna skrzynka salonu na rezerwacje. Adres logowania pozostaje tylko do logowania."
+      },
+      "languages": {
+        "pl": "Polski",
+        "en": "English"
+      },
+      "minutes": "{count} min",
+      "save": "Zapisz",
+      "saving": "Zapisywanie…",
+      "saved": "Zapisano.",
+      "errors": {
+        "nameRequired": "Podaj nazwę salonu.",
+        "invalid": "Nieprawidłowa wartość.",
+        "unexpected": "Nie udało się zapisać. Spróbuj ponownie.",
+        "notificationEmail": "Podaj poprawny adres e-mail do powiadomień."
+      }
+    },
+    "sortable": {
+      "drag": "Przeciągnij, aby zmienić kolejność: {item}",
+      "moveUp": "Przesuń w górę: {item}",
+      "moveDown": "Przesuń w dół: {item}"
+    },
+    "dialog": {
+      "ok": "OK",
+      "cancel": "Anuluj",
+      "dismiss": "Ukryj powiadomienie"
+    },
+    "services": {
+      "title": "Usługi",
+      "add": "Dodaj usługę",
+      "tabsLabel": "Widok listy",
+      "tabs": {
+        "services": "Usługi ({count})",
+        "categories": "Kategorie ({count})",
+        "archive": "Archiwum ({count})"
+      },
+      "uncategorized": "Bez kategorii",
+      "hidden": "Ukryta",
+      "edit": "Edytuj",
+      "archive": "Archiwizuj",
+      "unarchive": "Przywróć",
+      "empty": "Nie ma jeszcze żadnych usług. Dodaj pierwszą.",
+      "archiveEmpty": "Archiwum jest puste.",
+      "priceFrom": "od {price}",
+      "priceOnRequest": "Cena do ustalenia",
+      "errors": {
+        "reorder": "Nie udało się zapisać kolejności. Spróbuj ponownie.",
+        "unexpected": "Coś poszło nie tak. Spróbuj ponownie."
+      },
+      "categories": {
+        "title": "Kategorie",
+        "hint": "Kategorie grupują usługi na stronie salonu, w tej kolejności.",
+        "namePl": "Nazwa (PL)",
+        "nameEn": "Nazwa (EN, opcjonalnie)",
+        "serviceCount": "{count, plural, =0 {Brak usług} one {# usługa} few {# usługi} many {# usług} other {# usługi}}",
+        "save": "Zapisz",
+        "saving": "Zapisywanie…",
+        "add": "Dodaj kategorię",
+        "delete": "Usuń",
+        "deleteTitle": "Usunąć kategorię?",
+        "deleteNonEmpty": "Zamierzasz usunąć kategorię „{name}”, w której są usługi ({count}). Jeśli kontynuujesz, usługi zostaną przeniesione do grupy „Bez kategorii”. Jeśli tak, kliknij OK, jeśli nie — Anuluj.",
+        "errors": {
+          "nameRequired": "Podaj nazwę po polsku.",
+          "invalid": "Nie udało się zapisać.",
+          "unexpected": "Coś poszło nie tak. Spróbuj ponownie.",
+          "notFound": "Ta kategoria już nie istnieje."
+        },
+        "empty": "Nie ma jeszcze kategorii. Usługi bez kategorii trafiają do grupy „Bez kategorii”.",
+        "more": "Więcej opcji: {name}",
+        "createTitle": "Nowa kategoria",
+        "editTitle": "Edycja kategorii",
+        "basics": "Podstawowe",
+        "cancel": "Anuluj"
+      },
+      "reorder": "Zmień kolejność",
+      "reorderDone": "Gotowe",
+      "more": "Więcej opcji: {name}"
+    },
+    "serviceForm": {
+      "titleNew": "Nowa usługa",
+      "titleEdit": "Edycja usługi",
+      "sections": {
+        "basics": "Podstawowe",
+        "time": "Czas",
+        "price": "Cena",
+        "visibility": "Widoczność"
+      },
+      "fields": {
+        "namePl": "Nazwa (PL)",
+        "nameEn": "Nazwa (EN)",
+        "category": "Kategoria",
+        "description": "Opis ({locale})",
+        "durationMin": "Czas trwania (min)",
+        "bufferAfterMin": "Przerwa po usłudze (min)",
+        "priceType": "Rodzaj ceny",
+        "price": "Cena ({currency})",
+        "isActive": "Widoczna na stronie i dostępna do rezerwacji"
+      },
+      "hints": {
+        "nameEn": "Opcjonalnie. Bez tłumaczenia wyświetlana jest nazwa polska.",
+        "buffer": "Czas na sprzątanie lub przygotowanie po usłudze. Klient go nie widzi, ale termin jest zablokowany.",
+        "isActive": "Odznacz, aby tymczasowo ukryć usługę bez archiwizowania."
+      },
+      "priceTypes": {
+        "FIXED": "Stała cena",
+        "FROM": "Cena od",
+        "ON_REQUEST": "Cena do ustalenia"
+      },
+      "noCategory": "Bez kategorii",
+      "save": "Zapisz",
+      "saving": "Zapisywanie…",
+      "cancel": "Anuluj",
+      "errors": {
+        "name_pl": "Podaj nazwę po polsku.",
+        "durationMin": "Od 5 do 600 minut.",
+        "bufferAfterMin": "Od 0 do 240 minut.",
+        "price": "Podaj cenę, np. 120 lub 120,50.",
+        "categoryId": "Wybrana kategoria nie istnieje.",
+        "description_pl": "Maks. 1000 znaków.",
+        "description_en": "Maks. 1000 znaków.",
+        "name_en": "Maks. 120 znaków."
+      },
+      "formErrors": {
+        "invalid": "Popraw zaznaczone pola.",
+        "unexpected": "Nie udało się zapisać. Spróbuj ponownie.",
+        "notFound": "Ta usługa już nie istnieje."
+      }
+    },
+    "schedule": {
+      "title": "Godziny pracy",
+      "workingHours": {
+        "title": "Godziny w tygodniu",
+        "hint": "Zaznacz dni pracy i ustaw godziny. Niezaznaczony dzień jest wolny. Godziny w strefie czasowej salonu ({timezone}).",
+        "from": "{day}: od",
+        "to": "{day}: do",
+        "dayOff": "Dzień wolny",
+        "invalidDay": "Godzina zakończenia musi być późniejsza niż rozpoczęcia (co 5 minut).",
+        "midnightHint": "Aby pracować do północy, ustaw godzinę zakończenia na 00:00."
+      },
+      "daysOff": {
+        "title": "Dni wolne",
+        "hint": "Daty, w które salon jest zamknięty, np. święta lub urlop. W te dni nie można się zapisać.",
+        "date": "Data",
+        "add": "Dodaj",
+        "remove": "Usuń",
+        "removeLabel": "Usuń dzień wolny: {date}",
+        "empty": "Brak zaplanowanych dni wolnych.",
+        "errors": {
+          "invalid": "Wybierz datę.",
+          "unexpected": "Nie udało się zapisać. Spróbuj ponownie."
+        }
+      },
+      "save": "Zapisz",
+      "saving": "Zapisywanie…",
+      "saved": "Zapisano.",
+      "errors": {
+        "invalid": "Popraw zaznaczone dni.",
+        "unexpected": "Nie udało się zapisać. Spróbuj ponownie."
+      }
+    },
+    "calendar": {
+      "title": "Kalendarz",
+      "previous": "Poprzedni",
+      "next": "Następny",
+      "today": "Dziś",
+      "viewLabel": "Widok",
+      "views": {
+        "day": "Dzień",
+        "week": "Tydzień",
+        "month": "Miesiąc"
+      },
+      "showCancelled": "Pokaż odwołane",
+      "loadError": "Nie udało się wczytać kalendarza.",
+      "retry": "Spróbuj ponownie",
+      "timeBlock": "Blokada",
+      "timezoneNotice": "Godziny są pokazane w strefie czasowej salonu ({timezone}).",
+      "create": "Dodaj",
+      "createChoice": {
+        "title": "Co dodać?",
+        "booking": "Rezerwacja",
+        "timeBlock": "Blokada czasu",
+        "cancel": "Anuluj"
+      },
+      "toast": {
+        "slotTaken": "Ten czas właśnie zajęła inna rezerwacja. Kalendarz odświeżono.",
+        "stale": "Wpis został w międzyczasie zmieniony. Kalendarz odświeżono.",
+        "error": "Nie udało się zapisać zmiany. Spróbuj ponownie.",
+        "blockOverlap": "{count, plural, one {Blokada nakłada się na # rezerwację} few {Blokada nakłada się na # rezerwacje} other {Blokada nakłada się na # rezerwacji}}. Nie odwołuje ich."
+      },
+      "legend": {
+        "label": "Legenda kolorów",
+        "new": "Nowa (nieprzejrzana)"
+      }
+    },
+    "bookingStatus": {
+      "PENDING": "Oczekuje",
+      "CONFIRMED": "Potwierdzona",
+      "COMPLETED": "Zrealizowana",
+      "NO_SHOW": "Nieobecność",
+      "CANCELLED": "Odwołana"
+    },
+    "bookingCard": {
+      "title": "Rezerwacja",
+      "close": "Zamknij",
+      "loading": "Wczytywanie…",
+      "loadError": "Nie udało się wczytać rezerwacji.",
+      "sourceOnline": "Rezerwacja online",
+      "sourceAdmin": "Dodana w panelu",
+      "service": "Usługa",
+      "when": "Termin",
+      "bufferUntil": "(przerwa do {time})",
+      "duration": "Czas trwania",
+      "price": "Cena",
+      "priceFrom": "od {price}",
+      "priceOnRequest": "Cena do ustalenia",
+      "client": "Klient",
+      "blocked": "Zablokowany",
+      "phone": "Telefon",
+      "email": "E-mail",
+      "comment": "Komentarz",
+      "createdAt": "Utworzona",
+      "cancelledAt": "Odwołana",
+      "actions": {
+        "CONFIRMED": "Przywróć jako potwierdzoną",
+        "COMPLETED": "Zrealizowana",
+        "NO_SHOW": "Nieobecność",
+        "CANCELLED": "Odwołaj wizytę"
+      },
+      "afterStart": "„Zrealizowana” i „Nieobecność” są dostępne po rozpoczęciu wizyty.",
+      "cancelReason": "Powód odwołania (opcjonalnie)",
+      "cancelHint": "Odwołanej wizyty nie można przywrócić. Termin zostanie zwolniony.",
+      "back": "Wróć",
+      "confirmCancel": "Odwołaj wizytę",
+      "messages": {
+        "stale": "Rezerwacja została w międzyczasie zmieniona. Dane odświeżono — sprawdź i spróbuj ponownie.",
+        "notStarted": "Ten status można ustawić dopiero po rozpoczęciu wizyty.",
+        "error": "Nie udało się zapisać zmiany. Spróbuj ponownie."
+      },
+      "bookedAs": "w rezerwacji: {name}",
+      "visitEmail": "powiadomienia o tej wizycie idą na {email}",
+      "visitNoEmail": "bez powiadomień e-mail o tej wizycie",
+      "move": "Przenieś"
+    },
+    "newBookings": {
+      "label": "Nowe rezerwacje: {count}",
+      "title": "Nowe rezerwacje",
+      "empty": "Brak nowych rezerwacji.",
+      "more": "…i jeszcze {count}"
+    },
+    "clients": {
+      "title": "Klienci",
+      "cardTitle": "Klient",
+      "searchLabel": "Szukaj klienta",
+      "searchPlaceholder": "Szukaj po imieniu lub numerze telefonu",
+      "loadError": "Nie udało się wczytać klientów.",
+      "noResults": "Nikogo nie znaleziono.",
+      "empty": "Brak klientów. Pojawią się po pierwszej rezerwacji.",
+      "blocked": "Zablokowany",
+      "noContact": "Brak kontaktu",
+      "visits": "{count, plural, one {# wizyta} few {# wizyty} many {# wizyt} other {# wizyty}}",
+      "nextVisit": "najbliższa: {date}",
+      "lastVisit": "ostatnia: {date}",
+      "showMore": "Pokaż więcej",
+      "backToList": "Klienci",
+      "contact": "Kontakt",
+      "phone": "Telefon",
+      "email": "E-mail",
+      "clientSince": "Klient od",
+      "blockTitle": "Blokada rezerwacji online",
+      "notBlocked": "Klient może rezerwować online.",
+      "blockedInfo": "Zablokowany {date} przez {by}. Powód:",
+      "blockedInfoNoAuthor": "Zablokowany {date}. Powód:",
+      "block": "Zablokuj",
+      "unblock": "Odblokuj",
+      "blockDialogTitle": "Zablokować rezerwacje online?",
+      "blockExplain": "Klient nie będzie mógł rezerwować wizyt na stronie. Zobaczy neutralny komunikat z prośbą o kontakt telefoniczny.",
+      "upcomingWarning": "{count, plural, one {Klient ma # zaplanowaną wizytę} few {Klient ma # zaplanowane wizyty} other {Klient ma # zaplanowanych wizyt}}. Blokada ich nie odwołuje — w razie potrzeby odwołaj je w kalendarzu.",
+      "reasonLabel": "Powód (widoczny tylko w panelu)",
+      "unblockTitle": "Odblokować klienta?",
+      "unblockExplain": "Klient znów będzie mógł rezerwować wizyty online. Powód blokady zostanie usunięty.",
+      "cancel": "Anuluj",
+      "saveError": "Nie udało się zapisać. Spróbuj ponownie.",
+      "history": "Historia wizyt ({count})",
+      "noBookings": "Brak wizyt.",
+      "rejectionsTitle": "Odrzucone próby rezerwacji online",
+      "noRejections": "Brak odrzuconych prób.",
+      "rejectionReasons": {
+        "BLOCKED": "Klient zablokowany",
+        "PHONE_LIMIT": "Limit aktywnych wizyt na numer telefonu"
+      },
+      "rejectionDetails": "{service}, termin: {requested}",
+      "attemptedAt": "próba: {date}",
+      "edit": "✎ Edytuj dane",
+      "newBooking": "Nowa rezerwacja"
+    },
+    "timeBlock": {
+      "createTitle": "Nowa blokada czasu",
+      "editTitle": "Blokada czasu",
+      "explain": "W tym czasie klienci nie mogą rezerwować wizyt online.",
+      "from": "Od",
+      "to": "Do",
+      "startDate": "Data rozpoczęcia",
+      "startTime": "Godzina rozpoczęcia",
+      "endDate": "Data zakończenia",
+      "endTime": "Godzina zakończenia",
+      "comment": "Komentarz",
+      "commentPlaceholder": "Np. szkolenie, przerwa, wizyta prywatna",
+      "overlapWarning": "{count, plural, one {W tym czasie jest # rezerwacja} few {W tym czasie są # rezerwacje} other {W tym czasie jest # rezerwacji}}. Blokada ich nie odwołuje.",
+      "save": "Zapisz",
+      "cancel": "Anuluj",
+      "delete": "Usuń",
+      "deleteConfirm": "Usunąć tę blokadę?",
+      "messages": {
+        "endBeforeStart": "Koniec musi być po początku.",
+        "tooLong": "Blokada może trwać najwyżej 31 dni. Na dłuższą nieobecność dodaj dni wolne w godzinach pracy.",
+        "stale": "Blokada została w międzyczasie zmieniona lub usunięta. Kalendarz odświeżono.",
+        "error": "Nie udało się zapisać. Spróbuj ponownie."
+      }
+    },
+    "manualBooking": {
+      "title": "Nowa rezerwacja",
+      "service": "Usługa",
+      "noServices": "Brak usług — dodaj je w zakładce Usługi.",
+      "hiddenService": "ukryta",
+      "start": "Początek",
+      "date": "Data",
+      "time": "Godzina",
+      "until": "do {time}",
+      "noBuffer": "Bez przerwy po wizycie (+{minutes} min)",
+      "client": "Klient",
+      "clientSearch": "Imię lub numer telefonu",
+      "noClients": "Nikogo nie znaleziono.",
+      "newClient": "+ Nowy klient",
+      "newClientNamed": "+ Nowy klient: „{name}”",
+      "loadingClient": "Wczytywanie klienta…",
+      "blocked": "Zablokowany",
+      "blockedReason": "Rezerwacje online zablokowane. Powód: {reason}",
+      "noContact": "Brak kontaktu",
+      "changeClient": "Zmień klienta",
+      "searchInstead": "Wybierz istniejącego klienta",
+      "newName": "Imię i nazwisko",
+      "newPhone": "Telefon (opcjonalnie)",
+      "newEmail": "E-mail (opcjonalnie)",
+      "phoneTaken": "Ten numer ma już klient {name}.",
+      "selectOwner": "Wybierz tego klienta",
+      "pastStatus": "Status wizyty",
+      "comment": "Komentarz",
+      "notifyClient": "Wyślij potwierdzenie do klienta",
+      "notifyNoEmail": "Klient nie ma adresu e-mail.",
+      "cancel": "Anuluj",
+      "create": "Utwórz",
+      "back": "Wróć",
+      "createAnyway": "Utwórz mimo to",
+      "warningsTitle": "Sprawdź przed utworzeniem:",
+      "warnings": {
+        "OUTSIDE_HOURS": "Wizyta wychodzi poza godziny pracy.",
+        "DAY_OFF": "To dzień wolny.",
+        "TIME_BLOCK": "Wizyta nakłada się na blokadę czasu.",
+        "IN_PAST": "To rezerwacja w przeszłości."
+      },
+      "confirmPast": "Rozumiem, że to rezerwacja w przeszłości",
+      "messages": {
+        "slotTaken": "Ten czas zajmuje inna rezerwacja. Wybierz inną godzinę.",
+        "clientNotFound": "Nie znaleziono klienta. Wybierz go ponownie.",
+        "invalid": "Sprawdź dane formularza (godzina co 5 minut).",
+        "error": "Nie udało się zapisać. Spróbuj ponownie."
+      },
+      "editClient": "✎ Zmień dane"
+    },
+    "clientEdit": {
+      "title": "Dane klienta",
+      "name": "Imię i nazwisko",
+      "phone": "Telefon (opcjonalnie)",
+      "email": "E-mail (opcjonalnie)",
+      "phoneTaken": "Ten numer ma już klient {name}. Łączenie klientów będzie dostępne później.",
+      "renameHint": "Nowe imię pojawi się też w przyszłych rezerwacjach. Przeszłe wizyty zachowują imię z dnia rezerwacji.",
+      "cancel": "Anuluj",
+      "save": "Zapisz",
+      "messages": {
+        "invalid": "Sprawdź imię, numer telefonu i adres e-mail.",
+        "notFound": "Nie znaleziono klienta.",
+        "error": "Nie udało się zapisać. Spróbuj ponownie."
+      }
+    },
+    "move": {
+      "title": "Przenieś wizytę",
+      "loading": "Wczytywanie…",
+      "current": "Obecny termin",
+      "newTime": "Nowy termin",
+      "date": "Data",
+      "time": "Godzina",
+      "range": "{start}–{end}",
+      "warnings": {
+        "OUTSIDE_HOURS": "Nowy termin wychodzi poza godziny pracy.",
+        "DAY_OFF": "Nowy termin wypada w dzień wolny.",
+        "TIME_BLOCK": "Nowy termin nakłada się na blokadę czasu.",
+        "IN_PAST": "Nowy termin jest w przeszłości."
+      },
+      "problems": {
+        "unchanged": "To ten sam termin.",
+        "past": "Nie można przenieść wizyty w przeszłość.",
+        "started": "Wizyta już się rozpoczęła — nie można jej przenieść.",
+        "notMovable": "Tej rezerwacji nie można przenieść.",
+        "invalid": "Wybierz godzinę co 5 minut.",
+        "slotTaken": "Ten czas zajmuje inna rezerwacja.",
+        "stale": "Rezerwacja została w międzyczasie zmieniona. Sprawdź dane i spróbuj ponownie.",
+        "error": "Nie udało się. Spróbuj ponownie."
+      },
+      "notifyClient": "Wyślij klientowi informację o nowym terminie",
+      "notifyNoEmail": "Brak adresu e-mail dla tej wizyty.",
+      "cancel": "Anuluj",
+      "move": "Przenieś"
+    },
+    "settings": {
+      "title": "Ustawienia",
+      "tabs": {
+        "label": "Sekcje ustawień",
+        "salon": "Profil salonu",
+        "hours": "Godziny pracy",
+        "booking": "Rezerwacje"
+      }
+    },
+    "menu": {
+      "open": "Otwórz menu",
+      "close": "Zamknij menu"
+    },
+    "notFound": {
+      "title": "Nie ma takiej strony",
+      "text": "Ten adres nie istnieje albo wpis został usunięty.",
+      "back": "Wróć do kalendarza"
+    }
+  },
+  "landing": {
+    "hero": {
+      "call": "Zadzwoń",
+      "book": "Zarezerwuj wizytę"
+    },
+    "about": {
+      "title": "O nas"
+    },
+    "contact": {
+      "title": "Kontakt",
+      "address": "Adres",
+      "showOnMap": "Pokaż na mapie",
+      "reachUs": "Telefon i e-mail",
+      "follow": "Znajdziesz nas też tutaj",
+      "social": {
+        "instagram": "Instagram",
+        "facebook": "Facebook",
+        "tiktok": "TikTok",
+        "website": "Strona WWW"
+      },
+      "openingHours": "Godziny otwarcia",
+      "closed": "Zamknięte"
+    },
+    "privacy": {
+      "title": "Polityka prywatności",
+      "back": "Strona główna"
+    },
+    "footer": {
+      "privacy": "Polityka prywatności"
+    },
+    "services": {
+      "title": "Usługi i ceny",
+      "other": "Pozostałe",
+      "priceFrom": "od {price}",
+      "priceOnRequest": "Cena do ustalenia",
+      "book": "Zarezerwuj",
+      "bookService": "Zarezerwuj: {service}"
+    },
+    "booking": {
+      "title": "Rezerwacja wizyty",
+      "back": "Strona główna",
+      "noServices": "Rezerwacja online jest chwilowo niedostępna. Zadzwoń do nas.",
+      "chooseService": "Wybierz usługę",
+      "chooseDate": "Wybierz dzień",
+      "chooseTime": "Wybierz godzinę — {date}",
+      "previousMonth": "Poprzedni miesiąc",
+      "nextMonth": "Następny miesiąc",
+      "loading": "Ładowanie…",
+      "loadError": "Nie udało się wczytać terminów.",
+      "retry": "Spróbuj ponownie",
+      "noDatesThisMonth": "Brak wolnych terminów w tym miesiącu. Sprawdź następny.",
+      "noDatesAtAll": "Brak wolnych terminów. Zadzwoń do nas.",
+      "noTimes": "Brak wolnych godzin tego dnia. Wybierz inny dzień.",
+      "selected": "Wybrany termin",
+      "timezoneNotice": "Godziny podane są w czasie lokalnym salonu ({timezone}).",
+      "yourDetails": "Twoje dane",
+      "form": {
+        "name": "Imię i nazwisko",
+        "phone": "Telefon",
+        "phoneHint": "Zadzwonimy tylko w sprawie wizyty.",
+        "email": "E-mail",
+        "emailHint": "Wyślemy potwierdzenie rezerwacji.",
+        "comment": "Komentarz",
+        "commentHint": "Nie podawaj informacji o zdrowiu.",
+        "optional": "(opcjonalnie)",
+        "consent": "Akceptuję <link>politykę prywatności</link>.",
+        "submit": "Zarezerwuj",
+        "submitting": "Rezerwuję…",
+        "pickTimeFirst": "Wybierz godzinę powyżej.",
+        "errors": {
+          "name": "Podaj imię i nazwisko.",
+          "phone": "Podaj poprawny numer telefonu.",
+          "email": "Podaj poprawny adres e-mail albo zostaw pole puste.",
+          "comment": "Komentarz jest za długi.",
+          "consent": "Zaakceptuj politykę prywatności, aby zarezerwować.",
+          "slotTaken": "Ten termin został właśnie zajęty. Wybierz inną godzinę — Twoje dane zostały zachowane.",
+          "serviceUnavailable": "Ta usługa jest już niedostępna. Odśwież stronę i wybierz ponownie.",
+          "tooMany": "Zbyt wiele prób rezerwacji. Spróbuj później lub zadzwoń do nas.",
+          "unexpected": "Nie udało się zarezerwować. Spróbuj ponownie.",
+          "notAllowed": "Nie możemy przyjąć tej rezerwacji online. Skontaktuj się z salonem.",
+          "notAllowedCall": "Nie możemy przyjąć tej rezerwacji online. Zadzwoń do nas: {phone}."
+        },
+        "honeypot": "Nie wypełniaj tego pola"
+      }
+    },
+    "confirmation": {
+      "title": "Rezerwacja potwierdzona",
+      "cancelledTitle": "Ta wizyta została odwołana",
+      "lead": "Do zobaczenia! Szczegóły wizyty:",
+      "back": "Strona główna",
+      "service": "Usługa",
+      "date": "Data",
+      "time": "Godzina",
+      "duration": "Czas trwania",
+      "price": "Cena",
+      "address": "Adres",
+      "showOnMap": "Pokaż na mapie",
+      "phone": "Telefon salonu",
+      "addToCalendar": "Dodaj do kalendarza",
+      "downloadIcs": "Pobierz plik .ics",
+      "googleCalendar": "Kalendarz Google",
+      "movedCalendarHint": "Termin wizyty został zmieniony. Jeśli wizyta była już w Twoim kalendarzu, usuń stary wpis, zanim dodasz nowy.",
+      "callToChangePrefix": "Aby odwołać lub przełożyć wizytę, zadzwoń:",
+      "callToChange": "Aby odwołać lub przełożyć wizytę, zadzwoń: {phone}.",
+      "contactToChange": "Aby odwołać lub przełożyć wizytę, skontaktuj się z salonem."
+    }
+  }
+}

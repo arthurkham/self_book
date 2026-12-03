@@ -1,0 +1,9 @@
+**/node_modules
+**/dist
+**/.next
+**/coverage
+.env*
+.local-notes
+docs
+*.log
+.DS_Store

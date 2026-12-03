@@ -1,0 +1,4 @@
+// Sass helpers for CSS Modules: `@use 'styles' as *;` (load path `src`, set in next.config.ts).
+// Design values themselves stay CSS custom properties (admin tokens, overlay brand tokens).
+@forward 'breakpoints';
+@forward 'mixins';

@@ -1,0 +1,21 @@
+# Single origin (spec §1): /api/* → NestJS, everything else → Next.js.
+# Upstreams come from the environment so the same file serves both local modes:
+#   pnpm infra:up  → apps on the host (host.docker.internal)
+#   pnpm stack:up  → apps in containers (api, web)
+# TLS, per-path CSP and the maintenance page are added for production (ticket 21).
+{
+	admin off
+	auto_https off
+}
+
+:80 {
+	encode zstd gzip
+
+	handle /api/* {
+		reverse_proxy {$API_UPSTREAM}
+	}
+
+	handle {
+		reverse_proxy {$WEB_UPSTREAM}
+	}
+}

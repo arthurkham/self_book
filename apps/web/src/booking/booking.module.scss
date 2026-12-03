@@ -1,0 +1,453 @@
+// Guest booking: slot picker, details form, confirmation page (spec §7).
+// Mobile-first; brand values come from the overlay tokens (`--brand-*`).
+@use 'styles' as *;
+
+// Neutral values that do not change per client.
+$card-bg: #fff;
+$error: #b42318;
+$border: rgb(0 0 0 / 12%);
+$border-strong: rgb(0 0 0 / 20%);
+$divider: rgb(0 0 0 / 8%);
+
+@mixin brand-focus {
+  outline: 2px solid var(--brand-accent);
+  outline-offset: 2px;
+}
+
+.picker {
+  display: grid;
+  gap: 32px;
+  max-width: 640px;
+}
+
+.notice {
+  margin: 0;
+  padding: 12px 14px;
+  font-size: 0.9375rem;
+  background: rgb(0 0 0 / 4%);
+  border-radius: var(--brand-radius);
+}
+
+.step {
+  display: grid;
+  gap: 12px;
+}
+
+.stepTitle {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin: 0;
+  font-family: var(--brand-font-heading);
+  font-size: 1.125rem;
+}
+
+.stepNumber {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  font-size: 0.875rem;
+  color: var(--brand-on-primary);
+  background: var(--brand-primary);
+  border-radius: 50%;
+}
+
+.serviceGroup {
+  display: grid;
+  gap: 8px;
+}
+
+.serviceGroupTitle {
+  margin: 8px 0 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--brand-muted);
+}
+
+.choiceList,
+.times {
+  @include reset-list;
+
+  display: grid;
+  gap: 8px;
+}
+
+// Selectable buttons: service, day, time, month arrows.
+.choice,
+.time,
+.day,
+.monthButton {
+  font: inherit;
+  color: var(--brand-text);
+  cursor: pointer;
+  background: $card-bg;
+  border: 1px solid $border;
+  border-radius: var(--brand-radius);
+}
+
+.choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 52px;
+  padding: 12px 14px;
+  text-align: left;
+}
+
+.choiceName {
+  font-weight: 600;
+}
+
+.choiceMeta {
+  font-size: 0.9375rem;
+  color: var(--brand-muted);
+}
+
+.choice,
+.time,
+.day {
+  &[aria-pressed='true'] {
+    color: var(--brand-on-primary);
+    background: var(--brand-primary);
+    border-color: var(--brand-primary);
+  }
+}
+
+.choice[aria-pressed='true'] .choiceMeta {
+  color: inherit;
+}
+
+.choice,
+.time,
+.day,
+.monthButton,
+.linkButton {
+  &:focus-visible {
+    @include brand-focus;
+  }
+}
+
+// Calendar
+.calendar {
+  display: grid;
+  gap: 8px;
+}
+
+.calendarHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.monthTitle {
+  margin: 0;
+  font-weight: 600;
+  text-transform: capitalize;
+}
+
+.monthButton {
+  width: 44px;
+  height: 44px;
+  font-size: 1.5rem;
+  line-height: 1;
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.35;
+  }
+}
+
+.calendarGrid {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 4px;
+  table-layout: fixed;
+
+  th {
+    padding: 4px 0;
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--brand-muted);
+  }
+
+  td {
+    padding: 0;
+    text-align: center;
+  }
+}
+
+.day {
+  width: 100%;
+  aspect-ratio: 1;
+  max-height: 48px;
+  min-height: 40px;
+  padding: 0;
+  font-variant-numeric: tabular-nums;
+
+  &:disabled {
+    color: rgb(0 0 0 / 28%);
+    cursor: default;
+    background: transparent;
+    border-color: transparent;
+  }
+}
+
+// Times
+.times {
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+}
+
+.time {
+  width: 100%;
+  min-height: 44px;
+  font-variant-numeric: tabular-nums;
+}
+
+.summary {
+  padding: 16px;
+  background: $card-bg;
+  border: 1px solid $border;
+  border-radius: var(--brand-radius);
+}
+
+.summaryLabel {
+  margin: 0 0 4px;
+  font-size: 0.875rem;
+  color: var(--brand-muted);
+}
+
+.summaryValue {
+  margin: 0;
+  font-weight: 600;
+}
+
+.muted {
+  margin: 0;
+  color: var(--brand-muted);
+}
+
+.error {
+  margin: 0;
+  color: $error;
+}
+
+.linkButton {
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  background: none;
+  border: 0;
+}
+
+@include can-hover {
+  .choice:hover:not([aria-pressed='true']),
+  .time:hover:not([aria-pressed='true']),
+  .day:hover:not(:disabled, [aria-pressed='true']) {
+    border-color: var(--brand-primary);
+  }
+}
+
+// Guest details form
+.form {
+  display: grid;
+  gap: 18px;
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+}
+
+.label {
+  font-weight: 600;
+}
+
+.optional {
+  font-weight: 400;
+  color: var(--brand-muted);
+}
+
+.input {
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 12px;
+  font: inherit;
+  color: var(--brand-text);
+  background: $card-bg;
+  border: 1px solid $border-strong;
+  border-radius: var(--brand-radius);
+
+  @at-root textarea#{&} {
+    resize: vertical;
+  }
+}
+
+.input,
+.submit,
+.actionButton,
+.checkbox input,
+.inlineLink {
+  &:focus-visible {
+    @include brand-focus;
+  }
+}
+
+.input[aria-invalid='true'] {
+  border-color: $error;
+}
+
+.hint {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--brand-muted);
+}
+
+.fieldError,
+.formError {
+  margin: 0;
+  font-size: 0.9375rem;
+  color: $error;
+}
+
+.formError {
+  padding: 12px 14px;
+  background: rgb(180 35 24 / 6%);
+  border-radius: var(--brand-radius);
+}
+
+.checkbox {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  line-height: 1.45;
+  cursor: pointer;
+
+  input {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    margin: 2px 0 0;
+    accent-color: var(--brand-primary);
+  }
+}
+
+.inlineLink {
+  color: inherit;
+  text-underline-offset: 3px;
+}
+
+.submit,
+.actionButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 12px 22px;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  border-radius: var(--brand-radius);
+}
+
+.submit {
+  width: 100%;
+  color: var(--brand-on-primary);
+  background: var(--brand-primary);
+  border: 1px solid var(--brand-primary);
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.5;
+  }
+
+  @include up(sm) {
+    width: auto;
+    justify-self: start;
+  }
+}
+
+// Confirmation page
+.confirmation {
+  display: grid;
+  gap: 24px;
+  max-width: 640px;
+
+  h1 {
+    margin-bottom: 0;
+  }
+}
+
+.lead {
+  margin: 0;
+  font-size: 1.0625rem;
+}
+
+.details {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  background: $card-bg;
+  border: 1px solid $border;
+  border-radius: var(--brand-radius);
+}
+
+.detailsRow {
+  display: grid;
+  gap: 2px;
+  padding: 12px 16px;
+
+  & + & {
+    border-top: 1px solid $divider;
+  }
+
+  dt {
+    font-size: 0.875rem;
+    color: var(--brand-muted);
+  }
+
+  dd {
+    margin: 0;
+    font-weight: 600;
+  }
+
+  @include up(sm) {
+    grid-template-columns: 140px 1fr;
+    gap: 16px;
+  }
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.actionButton {
+  color: var(--brand-text);
+  background: $card-bg;
+  border: 1px solid $border-strong;
+
+  @include can-hover {
+    &:hover {
+      border-color: var(--brand-primary);
+    }
+  }
+}
+
+// Honeypot: kept out of sight and out of the tab order, but not display:none (bots skip those).
+.honeypot {
+  position: absolute;
+  left: -10000px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}

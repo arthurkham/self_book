@@ -1,0 +1,27 @@
+import { type AuthUser, MeResponseSchema } from '@selfbook/contracts';
+import { cookies } from 'next/headers';
+
+import { apiGet } from './api';
+
+/** Name of the session cookie set by the API (spec §2.3). */
+export const SESSION_COOKIE = 'sid';
+
+/** `sid=<token>` for forwarding the session to the API, or null without a session cookie. */
+export async function sessionCookieHeader(): Promise<string | null> {
+  const sid = (await cookies()).get(SESSION_COOKIE)?.value;
+  return sid ? `${SESSION_COOKIE}=${sid}` : null;
+}
+
+/**
+ * Server-side session check for admin pages: asks the API who owns the `sid` cookie.
+ * Returns null when there is no valid session. Throws if the API is unavailable,
+ * so an outage shows an error instead of a misleading login form.
+ */
+export async function getCurrentUser(): Promise<AuthUser | null> {
+  const cookie = await sessionCookieHeader();
+  if (!cookie) return null;
+  const res = await apiGet('/api/auth/me', { cookie });
+  if (res.status === 401) return null;
+  if (!res.ok) throw new Error(`Session check failed with HTTP ${res.status}`);
+  return MeResponseSchema.parse(await res.json()).user;
+}

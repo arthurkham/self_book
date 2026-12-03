@@ -1,0 +1,15 @@
+packages:
+  - apps/*
+  - packages/*
+  - e2e
+allowBuilds:
+  '@parcel/watcher': false
+  '@swc/core': true
+  cpu-features: false
+  esbuild: true
+  protobufjs: false
+  ssh2: false
+overrides:
+  # GHSA-ghv9-86vm-4v8m (ticket 15b): dev-only paths (SWC CLI, Testcontainers, ESLint).
+  # Drop once those packages depend on cross-spawn >= 7.1.0 themselves.
+  'cross-spawn@>=7.0.0 <7.1.0': ^7.1.0

@@ -1,0 +1,70 @@
+// Working hours and days off: row layout only.
+@use 'styles' as *;
+
+.hoursList {
+  @include reset-list;
+
+  display: grid;
+  gap: var(--space-2);
+}
+
+.hoursRow {
+  display: grid;
+  gap: var(--space-1) var(--space-4);
+  align-items: center;
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--color-border);
+
+  &:last-child {
+    border-bottom: 0;
+  }
+
+  .dayToggle {
+    align-items: center;
+  }
+
+  @include up(md) {
+    grid-template-columns: 200px minmax(0, 320px);
+  }
+}
+
+.hoursTimes {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+
+  > input {
+    width: auto;
+    flex: 1 1 0;
+  }
+}
+
+.hoursError {
+  grid-column: 1 / -1;
+}
+
+.daysOffForm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: flex-end;
+}
+
+.dateField {
+  flex: 1 1 200px;
+}
+
+.daysOffList {
+  @include reset-list;
+
+  display: grid;
+  gap: var(--space-2);
+}
+
+.daysOffRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  align-items: center;
+  justify-content: space-between;
+}

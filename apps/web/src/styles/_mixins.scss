@@ -1,0 +1,25 @@
+// Small style patterns shared by many components. Values come from the CSS custom properties
+// (admin: components/admin/ui/tokens.scss), so a mixin never hardcodes a colour or size.
+
+/// The admin focus outline; `$offset` negative for elements inside a clipped container.
+@mixin focus-ring($offset: var(--focus-offset)) {
+  outline: var(--focus-ring);
+  outline-offset: $offset;
+}
+
+/// Hidden visually, still read by screen readers.
+@mixin visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/// A `<ul>` / `<ol>` without bullets and indentation.
+@mixin reset-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

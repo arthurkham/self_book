@@ -1,0 +1,629 @@
+{
+  "admin": {
+    "metaTitle": "Admin panel",
+    "login": {
+      "title": "Sign in to the admin panel",
+      "email": "Email",
+      "password": "Password",
+      "submit": "Sign in",
+      "submitting": "Signing in…",
+      "errors": {
+        "emailInvalid": "Enter a valid email address.",
+        "passwordRequired": "Enter your password.",
+        "invalidCredentials": "Invalid email or password.",
+        "tooManyAttempts": "Too many sign-in attempts. Try again in a few minutes.",
+        "unexpected": "Something went wrong. Please try again."
+      }
+    },
+    "shell": {
+      "title": "Admin",
+      "signedInAs": "Signed in as {email}",
+      "logout": "Sign out",
+      "viewSite": "View site",
+      "account": "Account"
+    },
+    "nav": {
+      "label": "Admin navigation",
+      "calendar": "Calendar",
+      "clients": "Clients",
+      "services": "Services",
+      "settings": "Settings"
+    },
+    "error": {
+      "title": "The admin panel could not be loaded",
+      "description": "The server is temporarily unavailable. Please try again in a moment.",
+      "retry": "Try again"
+    },
+    "salonSettings": {
+      "title": "Salon profile",
+      "sections": {
+        "basics": "Basics",
+        "contact": "Contact & address",
+        "links": "Links",
+        "privacy": "Privacy policy",
+        "languages": "Languages",
+        "booking": "Booking rules",
+        "notifications": "Notifications",
+        "fixed": "Fixed settings"
+      },
+      "fields": {
+        "name": "Salon name",
+        "description": "Description ({locale})",
+        "phone": "Phone",
+        "email": "Email",
+        "street": "Street and number",
+        "postalCode": "Postal code",
+        "city": "City",
+        "country": "Country",
+        "links": {
+          "website": "Website",
+          "instagram": "Instagram",
+          "facebook": "Facebook",
+          "tiktok": "TikTok",
+          "map": "Map link"
+        },
+        "privacyPolicy": "Privacy policy text ({locale})",
+        "landingLanguage": "Website language",
+        "adminLanguage": "Admin panel language",
+        "slotStepMin": "Slot step",
+        "minLeadTimeMin": "Minimum booking notice (minutes)",
+        "horizonDays": "Bookings open (days ahead)",
+        "allowBufferPastClosing": "The break after a service may extend past working hours",
+        "maxActiveFutureBookingsPerPhone": "Max. active bookings per phone number",
+        "timezone": "Time zone",
+        "currency": "Currency",
+        "separateNotificationEmail": "Separate email for notifications",
+        "notificationEmail": "Email for booking notifications"
+      },
+      "hints": {
+        "paragraphs": "Separate paragraphs with an empty line.",
+        "phone": "Numbers without a country code are treated as Polish (+48).",
+        "country": "Two-letter country code, e.g. PL.",
+        "map": "Leave empty to build the map link from the address.",
+        "privacy": "Plain text, separate paragraphs with an empty line. Leave empty to show a generic template.",
+        "minLeadTimeMin": "E.g. 120 = no earlier than 2 hours from now.",
+        "allowBufferPastClosing": "E.g. a service ends at closing time but the clean-up after it takes longer.",
+        "maxActiveFutureBookingsPerPhone": "Spam protection: further bookings from this number are rejected.",
+        "fixed": "These settings are fixed for the salon. Only the technical administrator can change them.",
+        "landingDelay": "Changes appear on the salon website within a few seconds.",
+        "notifications": "After every online booking we send an email with the appointment and client details. By default it goes to the address you sign in with.",
+        "separateNotificationEmail": "E.g. a shared salon mailbox for bookings. The sign-in address then stays for signing in only."
+      },
+      "languages": {
+        "pl": "Polski",
+        "en": "English"
+      },
+      "minutes": "{count} min",
+      "save": "Save",
+      "saving": "Saving…",
+      "saved": "Saved.",
+      "errors": {
+        "nameRequired": "Enter the salon name.",
+        "invalid": "Invalid value.",
+        "unexpected": "Could not save. Please try again.",
+        "notificationEmail": "Enter a valid email address for notifications."
+      }
+    },
+    "sortable": {
+      "drag": "Drag to reorder: {item}",
+      "moveUp": "Move up: {item}",
+      "moveDown": "Move down: {item}"
+    },
+    "dialog": {
+      "ok": "OK",
+      "cancel": "Cancel",
+      "dismiss": "Dismiss"
+    },
+    "services": {
+      "title": "Services",
+      "add": "Add service",
+      "tabsLabel": "List view",
+      "tabs": {
+        "services": "Services ({count})",
+        "categories": "Categories ({count})",
+        "archive": "Archive ({count})"
+      },
+      "uncategorized": "No category",
+      "hidden": "Hidden",
+      "edit": "Edit",
+      "archive": "Archive",
+      "unarchive": "Restore",
+      "empty": "No services yet. Add the first one.",
+      "archiveEmpty": "The archive is empty.",
+      "priceFrom": "from {price}",
+      "priceOnRequest": "Price on request",
+      "errors": {
+        "reorder": "Could not save the order. Please try again.",
+        "unexpected": "Something went wrong. Please try again."
+      },
+      "categories": {
+        "title": "Categories",
+        "hint": "Categories group services on the salon site, in this order.",
+        "namePl": "Name (PL)",
+        "nameEn": "Name (EN, optional)",
+        "serviceCount": "{count, plural, =0 {No services} one {# service} other {# services}}",
+        "save": "Save",
+        "saving": "Saving…",
+        "add": "Add category",
+        "delete": "Delete",
+        "deleteTitle": "Delete category?",
+        "deleteNonEmpty": "You are about to delete the category “{name}”, which contains services ({count}). If you continue, the services will be moved to “No category”. Click OK to continue or Cancel to keep it.",
+        "errors": {
+          "nameRequired": "Enter the Polish name.",
+          "invalid": "Could not save.",
+          "unexpected": "Something went wrong. Please try again.",
+          "notFound": "This category no longer exists."
+        },
+        "empty": "No categories yet. Services without one go to “No category”.",
+        "more": "More options: {name}",
+        "createTitle": "New category",
+        "editTitle": "Edit category",
+        "basics": "Basics",
+        "cancel": "Cancel"
+      },
+      "reorder": "Change order",
+      "reorderDone": "Done",
+      "more": "More options: {name}"
+    },
+    "serviceForm": {
+      "titleNew": "New service",
+      "titleEdit": "Edit service",
+      "sections": {
+        "basics": "Basics",
+        "time": "Time",
+        "price": "Price",
+        "visibility": "Visibility"
+      },
+      "fields": {
+        "namePl": "Name (PL)",
+        "nameEn": "Name (EN)",
+        "category": "Category",
+        "description": "Description ({locale})",
+        "durationMin": "Duration (min)",
+        "bufferAfterMin": "Break after the service (min)",
+        "priceType": "Price type",
+        "price": "Price ({currency})",
+        "isActive": "Shown on the website and bookable"
+      },
+      "hints": {
+        "nameEn": "Optional. Without a translation the Polish name is shown.",
+        "buffer": "Time to clean up or prepare after the service. Clients don't see it, but the time is blocked.",
+        "isActive": "Untick to hide the service temporarily without archiving it."
+      },
+      "priceTypes": {
+        "FIXED": "Fixed price",
+        "FROM": "Price from",
+        "ON_REQUEST": "Price on request"
+      },
+      "noCategory": "No category",
+      "save": "Save",
+      "saving": "Saving…",
+      "cancel": "Cancel",
+      "errors": {
+        "name_pl": "Enter the Polish name.",
+        "durationMin": "Between 5 and 600 minutes.",
+        "bufferAfterMin": "Between 0 and 240 minutes.",
+        "price": "Enter a price, e.g. 120 or 120.50.",
+        "categoryId": "The selected category no longer exists.",
+        "description_pl": "Max. 1000 characters.",
+        "description_en": "Max. 1000 characters.",
+        "name_en": "Max. 120 characters."
+      },
+      "formErrors": {
+        "invalid": "Fix the highlighted fields.",
+        "unexpected": "Could not save. Please try again.",
+        "notFound": "This service no longer exists."
+      }
+    },
+    "schedule": {
+      "title": "Working hours",
+      "workingHours": {
+        "title": "Weekly hours",
+        "hint": "Tick the days you work and set the hours. An unticked day is a day off. Times are in the salon time zone ({timezone}).",
+        "from": "{day}: from",
+        "to": "{day}: to",
+        "dayOff": "Day off",
+        "invalidDay": "The closing time must be later than the opening time (5-minute steps).",
+        "midnightHint": "To work until midnight, set the closing time to 00:00."
+      },
+      "daysOff": {
+        "title": "Days off",
+        "hint": "Dates when the salon is closed, e.g. holidays or a vacation. No bookings can be made on these days.",
+        "date": "Date",
+        "add": "Add",
+        "remove": "Remove",
+        "removeLabel": "Remove day off: {date}",
+        "empty": "No upcoming days off.",
+        "errors": {
+          "invalid": "Choose a date.",
+          "unexpected": "Could not save. Please try again."
+        }
+      },
+      "save": "Save",
+      "saving": "Saving…",
+      "saved": "Saved.",
+      "errors": {
+        "invalid": "Check the highlighted days.",
+        "unexpected": "Could not save. Please try again."
+      }
+    },
+    "calendar": {
+      "title": "Calendar",
+      "previous": "Previous",
+      "next": "Next",
+      "today": "Today",
+      "viewLabel": "View",
+      "views": {
+        "day": "Day",
+        "week": "Week",
+        "month": "Month"
+      },
+      "showCancelled": "Show cancelled",
+      "loadError": "Could not load the calendar.",
+      "retry": "Try again",
+      "timeBlock": "Blocked",
+      "timezoneNotice": "Times are shown in the salon timezone ({timezone}).",
+      "create": "Add",
+      "createChoice": {
+        "title": "What to add?",
+        "booking": "Booking",
+        "timeBlock": "Time block",
+        "cancel": "Cancel"
+      },
+      "toast": {
+        "slotTaken": "Another booking has just taken this time. The calendar was refreshed.",
+        "stale": "This entry was changed in the meantime. The calendar was refreshed.",
+        "error": "Could not save the change. Please try again.",
+        "blockOverlap": "{count, plural, one {The block overlaps # booking} other {The block overlaps # bookings}}. It does not cancel them."
+      },
+      "legend": {
+        "label": "Colour legend",
+        "new": "New (not seen yet)"
+      }
+    },
+    "bookingStatus": {
+      "PENDING": "Pending",
+      "CONFIRMED": "Confirmed",
+      "COMPLETED": "Completed",
+      "NO_SHOW": "No-show",
+      "CANCELLED": "Cancelled"
+    },
+    "bookingCard": {
+      "title": "Booking",
+      "close": "Close",
+      "loading": "Loading…",
+      "loadError": "Could not load the booking.",
+      "sourceOnline": "Online booking",
+      "sourceAdmin": "Added in the admin panel",
+      "service": "Service",
+      "when": "When",
+      "bufferUntil": "(break until {time})",
+      "duration": "Duration",
+      "price": "Price",
+      "priceFrom": "from {price}",
+      "priceOnRequest": "Price on request",
+      "client": "Client",
+      "blocked": "Blocked",
+      "phone": "Phone",
+      "email": "Email",
+      "comment": "Comment",
+      "createdAt": "Created",
+      "cancelledAt": "Cancelled",
+      "actions": {
+        "CONFIRMED": "Restore as confirmed",
+        "COMPLETED": "Completed",
+        "NO_SHOW": "No-show",
+        "CANCELLED": "Cancel appointment"
+      },
+      "afterStart": "“Completed” and “No-show” become available once the visit has started.",
+      "cancelReason": "Reason for cancelling (optional)",
+      "cancelHint": "A cancelled appointment cannot be restored. The time becomes free.",
+      "back": "Back",
+      "confirmCancel": "Cancel appointment",
+      "messages": {
+        "stale": "The booking was changed in the meantime. The data has been refreshed — check it and try again.",
+        "notStarted": "This status can be set once the visit has started.",
+        "error": "Could not save the change. Please try again."
+      },
+      "bookedAs": "booked as: {name}",
+      "visitEmail": "notifications for this visit go to {email}",
+      "visitNoEmail": "no email notifications for this visit",
+      "move": "Move"
+    },
+    "newBookings": {
+      "label": "New bookings: {count}",
+      "title": "New bookings",
+      "empty": "No new bookings.",
+      "more": "…and {count} more"
+    },
+    "clients": {
+      "title": "Clients",
+      "cardTitle": "Client",
+      "searchLabel": "Search clients",
+      "searchPlaceholder": "Search by name or phone number",
+      "loadError": "Could not load clients.",
+      "noResults": "No one found.",
+      "empty": "No clients yet. They appear after the first booking.",
+      "blocked": "Blocked",
+      "noContact": "No contact details",
+      "visits": "{count, plural, one {# visit} other {# visits}}",
+      "nextVisit": "next: {date}",
+      "lastVisit": "last: {date}",
+      "showMore": "Show more",
+      "backToList": "Clients",
+      "contact": "Contact",
+      "phone": "Phone",
+      "email": "Email",
+      "clientSince": "Client since",
+      "blockTitle": "Online booking block",
+      "notBlocked": "The client can book online.",
+      "blockedInfo": "Blocked on {date} by {by}. Reason:",
+      "blockedInfoNoAuthor": "Blocked on {date}. Reason:",
+      "block": "Block",
+      "unblock": "Unblock",
+      "blockDialogTitle": "Block online booking?",
+      "blockExplain": "The client will not be able to book on the website. They will see a neutral message asking them to call.",
+      "upcomingWarning": "{count, plural, one {The client has # upcoming visit} other {The client has # upcoming visits}}. Blocking does not cancel them — cancel them in the calendar if needed.",
+      "reasonLabel": "Reason (visible in the admin only)",
+      "unblockTitle": "Unblock the client?",
+      "unblockExplain": "The client will be able to book online again. The block reason will be removed.",
+      "cancel": "Cancel",
+      "saveError": "Could not save. Please try again.",
+      "history": "Visit history ({count})",
+      "noBookings": "No visits.",
+      "rejectionsTitle": "Rejected online booking attempts",
+      "noRejections": "No rejected attempts.",
+      "rejectionReasons": {
+        "BLOCKED": "Client blocked",
+        "PHONE_LIMIT": "Active visits limit per phone number"
+      },
+      "rejectionDetails": "{service}, requested: {requested}",
+      "attemptedAt": "attempt: {date}",
+      "edit": "✎ Edit details",
+      "newBooking": "New booking"
+    },
+    "timeBlock": {
+      "createTitle": "New time block",
+      "editTitle": "Time block",
+      "explain": "Clients cannot book online during this time.",
+      "from": "From",
+      "to": "To",
+      "startDate": "Start date",
+      "startTime": "Start time",
+      "endDate": "End date",
+      "endTime": "End time",
+      "comment": "Comment",
+      "commentPlaceholder": "E.g. training, break, private appointment",
+      "overlapWarning": "{count, plural, one {There is # booking at this time} other {There are # bookings at this time}}. The block does not cancel them.",
+      "save": "Save",
+      "cancel": "Cancel",
+      "delete": "Delete",
+      "deleteConfirm": "Delete this block?",
+      "messages": {
+        "endBeforeStart": "The end must be after the start.",
+        "tooLong": "A block can last at most 31 days. For a longer absence, add days off in the working hours.",
+        "stale": "The block was changed or deleted in the meantime. The calendar has been refreshed.",
+        "error": "Could not save. Please try again."
+      }
+    },
+    "manualBooking": {
+      "title": "New booking",
+      "service": "Service",
+      "noServices": "No services yet — add them under Services.",
+      "hiddenService": "hidden",
+      "start": "Start",
+      "date": "Date",
+      "time": "Time",
+      "until": "until {time}",
+      "noBuffer": "No break after the visit (+{minutes} min)",
+      "client": "Client",
+      "clientSearch": "Name or phone number",
+      "noClients": "No one found.",
+      "newClient": "+ New client",
+      "newClientNamed": "+ New client: “{name}”",
+      "loadingClient": "Loading the client…",
+      "blocked": "Blocked",
+      "blockedReason": "Online booking blocked. Reason: {reason}",
+      "noContact": "No contact details",
+      "changeClient": "Change client",
+      "searchInstead": "Pick an existing client",
+      "newName": "Full name",
+      "newPhone": "Phone (optional)",
+      "newEmail": "Email (optional)",
+      "phoneTaken": "This number already belongs to {name}.",
+      "selectOwner": "Select this client",
+      "pastStatus": "Visit status",
+      "comment": "Comment",
+      "notifyClient": "Send confirmation to the client",
+      "notifyNoEmail": "The client has no email address.",
+      "cancel": "Cancel",
+      "create": "Create",
+      "back": "Back",
+      "createAnyway": "Create anyway",
+      "warningsTitle": "Check before creating:",
+      "warnings": {
+        "OUTSIDE_HOURS": "The visit is outside working hours.",
+        "DAY_OFF": "This is a day off.",
+        "TIME_BLOCK": "The visit overlaps a time block.",
+        "IN_PAST": "This booking is in the past."
+      },
+      "confirmPast": "I understand this booking is in the past",
+      "messages": {
+        "slotTaken": "Another booking takes this time. Choose another time.",
+        "clientNotFound": "Client not found. Select them again.",
+        "invalid": "Check the form (times in 5-minute steps).",
+        "error": "Could not save. Please try again."
+      },
+      "editClient": "✎ Edit details"
+    },
+    "clientEdit": {
+      "title": "Client details",
+      "name": "Full name",
+      "phone": "Phone (optional)",
+      "email": "Email (optional)",
+      "phoneTaken": "This number already belongs to {name}. Merging clients will come later.",
+      "renameHint": "The new name also appears on upcoming bookings. Past visits keep the name they were booked with.",
+      "cancel": "Cancel",
+      "save": "Save",
+      "messages": {
+        "invalid": "Check the name, phone number and email.",
+        "notFound": "Client not found.",
+        "error": "Could not save. Please try again."
+      }
+    },
+    "move": {
+      "title": "Move appointment",
+      "loading": "Loading…",
+      "current": "Current time",
+      "newTime": "New time",
+      "date": "Date",
+      "time": "Time",
+      "range": "{start}–{end}",
+      "warnings": {
+        "OUTSIDE_HOURS": "The new time is outside working hours.",
+        "DAY_OFF": "The new time is on a day off.",
+        "TIME_BLOCK": "The new time overlaps a time block.",
+        "IN_PAST": "The new time is in the past."
+      },
+      "problems": {
+        "unchanged": "This is the same time.",
+        "past": "An appointment cannot be moved into the past.",
+        "started": "The visit has already started and cannot be moved.",
+        "notMovable": "This booking cannot be moved.",
+        "invalid": "Choose a time in 5-minute steps.",
+        "slotTaken": "Another booking takes this time.",
+        "stale": "The booking was changed in the meantime. Check it and try again.",
+        "error": "Something went wrong. Please try again."
+      },
+      "notifyClient": "Send the client the new time",
+      "notifyNoEmail": "No email address for this visit.",
+      "cancel": "Cancel",
+      "move": "Move"
+    },
+    "settings": {
+      "title": "Settings",
+      "tabs": {
+        "label": "Settings sections",
+        "salon": "Salon profile",
+        "hours": "Working hours",
+        "booking": "Bookings"
+      }
+    },
+    "menu": {
+      "open": "Open menu",
+      "close": "Close menu"
+    },
+    "notFound": {
+      "title": "Page not found",
+      "text": "This address does not exist or the entry was deleted.",
+      "back": "Back to the calendar"
+    }
+  },
+  "landing": {
+    "hero": {
+      "call": "Call us",
+      "book": "Book a visit"
+    },
+    "about": {
+      "title": "About us"
+    },
+    "contact": {
+      "title": "Contact",
+      "address": "Address",
+      "showOnMap": "Show on map",
+      "reachUs": "Phone & email",
+      "follow": "Find us online",
+      "social": {
+        "instagram": "Instagram",
+        "facebook": "Facebook",
+        "tiktok": "TikTok",
+        "website": "Website"
+      },
+      "openingHours": "Opening hours",
+      "closed": "Closed"
+    },
+    "privacy": {
+      "title": "Privacy policy",
+      "back": "Home"
+    },
+    "footer": {
+      "privacy": "Privacy policy"
+    },
+    "services": {
+      "title": "Services & prices",
+      "other": "Other",
+      "priceFrom": "from {price}",
+      "priceOnRequest": "Price on request",
+      "book": "Book",
+      "bookService": "Book: {service}"
+    },
+    "booking": {
+      "title": "Book a visit",
+      "back": "Home",
+      "noServices": "Online booking is temporarily unavailable. Please call us.",
+      "chooseService": "Choose a service",
+      "chooseDate": "Choose a day",
+      "chooseTime": "Choose a time — {date}",
+      "previousMonth": "Previous month",
+      "nextMonth": "Next month",
+      "loading": "Loading…",
+      "loadError": "Could not load available times.",
+      "retry": "Try again",
+      "noDatesThisMonth": "No free dates this month. Check the next one.",
+      "noDatesAtAll": "No free dates. Please call us.",
+      "noTimes": "No free times on this day. Choose another day.",
+      "selected": "Selected time",
+      "timezoneNotice": "Times are shown in the salon’s local time ({timezone}).",
+      "yourDetails": "Your details",
+      "form": {
+        "name": "Full name",
+        "phone": "Phone",
+        "phoneHint": "We will only call about your appointment.",
+        "email": "Email",
+        "emailHint": "We will send you a booking confirmation.",
+        "comment": "Comment",
+        "commentHint": "Please do not include health information.",
+        "optional": "(optional)",
+        "consent": "I accept the <link>privacy policy</link>.",
+        "submit": "Book",
+        "submitting": "Booking…",
+        "pickTimeFirst": "Choose a time above.",
+        "errors": {
+          "name": "Enter your name.",
+          "phone": "Enter a valid phone number.",
+          "email": "Enter a valid email address or leave it empty.",
+          "comment": "The comment is too long.",
+          "consent": "Accept the privacy policy to book.",
+          "slotTaken": "This time has just been taken. Choose another time — your details are kept.",
+          "serviceUnavailable": "This service is no longer available. Refresh the page and choose again.",
+          "tooMany": "Too many booking attempts. Try again later or call us.",
+          "unexpected": "Booking failed. Please try again.",
+          "notAllowed": "We cannot accept this booking online. Please contact the salon.",
+          "notAllowedCall": "We cannot accept this booking online. Please call us: {phone}."
+        },
+        "honeypot": "Leave this field empty"
+      }
+    },
+    "confirmation": {
+      "title": "Booking confirmed",
+      "cancelledTitle": "This appointment has been cancelled",
+      "lead": "See you soon! Your appointment:",
+      "back": "Home",
+      "service": "Service",
+      "date": "Date",
+      "time": "Time",
+      "duration": "Duration",
+      "price": "Price",
+      "address": "Address",
+      "showOnMap": "Show on map",
+      "phone": "Salon phone",
+      "addToCalendar": "Add to calendar",
+      "downloadIcs": "Download .ics file",
+      "googleCalendar": "Google Calendar",
+      "movedCalendarHint": "The appointment time has changed. If it is already in your calendar, delete the old entry before adding the new one.",
+      "callToChangePrefix": "To cancel or reschedule, call",
+      "callToChange": "To cancel or reschedule, call {phone}.",
+      "contactToChange": "To cancel or reschedule, contact the salon."
+    }
+  }
+}

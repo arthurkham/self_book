@@ -1,0 +1,56 @@
+# Local infrastructure for development (`pnpm infra:up`).
+# The apps run on the host with hot reload; Caddy proxies to them.
+# `compose.stack.yaml` adds the apps as containers (`pnpm stack:up`).
+# Every port is published on 127.0.0.1 only: the database (dev password), Mailpit (client emails)
+# and the http admin must not be reachable from a cafe or client Wi-Fi during the demo.
+name: selfbook
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: '5'
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-selfbook}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-selfbook-dev}
+      POSTGRES_DB: ${POSTGRES_DB:-selfbook}
+    # Loopback only (ticket 15b): never reachable from the network the laptop is on.
+    ports:
+      - '127.0.0.1:${POSTGRES_PORT:-5432}:5432'
+    volumes:
+      # PostgreSQL 18+ images keep data under a versioned subdirectory of /var/lib/postgresql.
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    logging: *default-logging
+
+  mailpit:
+    # Catches all outgoing email locally. UI: http://localhost:8025, SMTP: localhost:1025.
+    image: axllent/mailpit:latest
+    ports:
+      - '127.0.0.1:8025:8025'
+      - '127.0.0.1:1025:1025'
+    logging: *default-logging
+
+  caddy:
+    image: caddy:2-alpine
+    ports:
+      - '127.0.0.1:8080:80'
+    environment:
+      API_UPSTREAM: host.docker.internal:3001
+      WEB_UPSTREAM: host.docker.internal:3000
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
+    volumes:
+      - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+    logging: *default-logging
+
+volumes:
+  pgdata:
