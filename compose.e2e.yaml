@@ -23,6 +23,11 @@ services:
       # Test-only credentials of a throwaway database (match e2e/tests/support.ts).
       BOOTSTRAP_ADMIN_EMAIL: e2e-admin@example.com
       BOOTSTRAP_ADMIN_PASSWORD: e2e-admin-password-123
+      APP_PROFILE: e2e
+      # Test-only key of the throwaway database.
+      ENCRYPTION_KEYS: v1:ZTJlLW9ubHktZW5jcnlwdGlvbi1rZXktMzItYnl0ZXM=
+      # No pre-set secret, whatever the local .env holds: the tests walk the first-login wizard.
+      BOOTSTRAP_ADMIN_TOTP_SECRET: ''
 
   web:
     environment:

@@ -4,6 +4,8 @@
 #
 #   ./scripts/demo.sh            start (build on the first run); fills an empty database
 #   ./scripts/demo.sh reset      replace all business data with fresh demo data (admin kept)
+#   ./scripts/demo.sh totp       current two-factor code of the demo admin
+#   ./scripts/demo.sh totp --qr  QR code to add the demo admin to an authenticator app
 #   ./scripts/demo.sh down       stop the demo; its data is kept
 #   ./scripts/demo.sh down -v    stop the demo and delete its data
 #   ./scripts/demo.sh e2e        run the E2E suite against the running demo (needs pnpm)
@@ -33,6 +35,8 @@ ensure_env_file() {
   fi
   # shellcheck disable=SC1090
   set -a && source "$ENV_FILE" && set +a
+  [[ -n "${ENCRYPTION_KEYS:-}" ]] ||
+    fail "$ENV_FILE is from an older version (no ENCRYPTION_KEYS). Delete it and run again; see README, \"Run the demo\"."
 }
 
 ensure_docker() {
@@ -123,6 +127,7 @@ print_info() {
   say "Demo is running:"
   say "  Landing      $URL"
   say "  Admin        $URL/admin   ($BOOTSTRAP_ADMIN_EMAIL / $BOOTSTRAP_ADMIN_PASSWORD)"
+  say "               then the code from the authenticator app: ./scripts/demo.sh totp [--qr]"
   say "  Emails       http://localhost:8025   (Mailpit)"
   say ""
   say "Fresh demo data: ./scripts/demo.sh reset    Stop: ./scripts/demo.sh down"
@@ -157,6 +162,17 @@ cmd_reset() {
   print_info
 }
 
+# The current two-factor code (or QR) of the demo admin. A one-off container of the API image,
+# so it needs only the built image, not a running demo.
+cmd_totp() {
+  ensure_docker
+  ensure_env_file
+  [[ -z "${1:-}" || "$1" == "--qr" ]] || fail "Unknown option: $1 (only --qr)"
+  local tty=()
+  [[ -t 1 ]] || tty=(-T)
+  "${COMPOSE[@]}" run --rm --no-deps ${tty[@]+"${tty[@]}"} seed-demo node dist/cli/totp.js "$@"
+}
+
 cmd_down() {
   ensure_docker
   ensure_env_file
@@ -174,6 +190,7 @@ cmd_e2e() {
   demo_running || fail "The demo is not running. Start it with: ./scripts/demo.sh"
   command -v pnpm >/dev/null || fail "pnpm is needed for the E2E tests (see README, Prerequisites)."
   E2E_BASE_URL="$URL" E2E_ADMIN_EMAIL="$BOOTSTRAP_ADMIN_EMAIL" E2E_ADMIN_PASSWORD="$BOOTSTRAP_ADMIN_PASSWORD" \
+    E2E_ADMIN_TOTP_SECRET="$BOOTSTRAP_ADMIN_TOTP_SECRET" \
     pnpm --filter @selfbook/e2e exec playwright test "$@"
   say "The tests added their own services and bookings: restore the demo with ./scripts/demo.sh reset"
 }
@@ -181,8 +198,9 @@ cmd_e2e() {
 case "${1:-up}" in
   up) cmd_up ;;
   reset) cmd_reset ;;
+  totp) shift && cmd_totp "$@" ;;
   down) cmd_down "${2:-}" ;;
   e2e) shift && cmd_e2e "$@" ;;
-  -h | --help | help) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//' ;;
+  -h | --help | help) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//' ;;
   *) fail "Unknown command: $1 (see ./scripts/demo.sh --help)" ;;
 esac

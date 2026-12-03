@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { adminApi, BASE_URL, loginAsAdmin } from './support';
+import { adminApi, BASE_URL } from './support';
 
 const SERVICE = 'Pedicure E2E';
 
@@ -48,7 +48,6 @@ test.describe('time blocks', { tag: '@schedule' }, () => {
     };
     expect(await slotTimes()).toContain('09:00');
 
-    await loginAsAdmin(page);
     await page.goto(`/admin/calendar?date=${date}`);
 
     // Create: the "+" button proposes 09:00–10:00 on a future day; extend it to 12:00.
