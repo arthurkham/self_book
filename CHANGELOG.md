@@ -27,7 +27,8 @@ release: the security stack, backups, monitoring and deployment come with M2.
   optional email to the client, time blocks.
 - Clients: search, history, editing, blocking with a reason and refused online attempts.
 - Services and categories, salon profile, working hours and days off, booking rules.
-- Admin UI kit with design tokens (`/admin/ui`), Sass styles.
+- Admin UI kit with design tokens and Sass styles; its component showcase `/admin/ui` is
+  available in development only (404 in the Docker stack and the demo).
 
 ### Platform
 
