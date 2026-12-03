@@ -13,7 +13,7 @@ import { parseEnv } from '../../src/config/env';
 export const TEST_ORIGIN = 'http://localhost:8080';
 
 /** One encryption key per test run (spec §14). */
-const TEST_ENCRYPTION_KEYS = `v1:${randomBytes(32).toString('base64')}`;
+export const TEST_ENCRYPTION_KEYS = `v1:${randomBytes(32).toString('base64')}`;
 
 /** Shared by every test app of a file: the last used TOTP step stays in the database. */
 let clockOffset = 0;

@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { parseEnv } from '../src/config/env';
 import { DemoDataPresentError, runSeedDemo } from '../src/db/seed-demo/seed';
+import { TEST_ENCRYPTION_KEYS } from './support/app';
 import { TEST_ADMIN_ENV } from './support/auth';
 import { migrateTestDatabase, startTestDatabase, type TestDatabase } from './support/database';
 
@@ -14,6 +15,7 @@ describe('seed:demo', () => {
       NODE_ENV: 'test',
       DATABASE_URL: db.url,
       APP_ORIGIN: 'http://localhost:8080',
+      ENCRYPTION_KEYS: TEST_ENCRYPTION_KEYS,
       ...TEST_ADMIN_ENV,
     });
   const count = async (table: string) =>
