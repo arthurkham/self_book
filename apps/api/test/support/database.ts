@@ -13,6 +13,23 @@ export interface TestDatabase {
 }
 
 /**
+ * Waits (up to ~2.5 s) until no other session uses database `name`. A closed pg pool resolves
+ * `end()` before its sockets are gone; stopping the server (or `DROP DATABASE … WITH (FORCE)`)
+ * right away kills those sessions with 57P01, which surfaces as an unhandled error in a pg client
+ * that is shutting down and fails the test run.
+ */
+async function waitForSessionsToClose(admin: Pool, name: string): Promise<void> {
+  for (let i = 0; i < 50; i++) {
+    const { rows } = await admin.query<{ n: number }>(
+      'SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()',
+      [name],
+    );
+    if (rows[0]!.n === 0) return;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
+
+/**
  * A throwaway, empty PostgreSQL database for one test file.
  * Default: a Testcontainers PostgreSQL. If `TEST_DATABASE_URL` points at an existing server
  * (e.g. a CI service container), a uniquely named database is created there and dropped after.
@@ -24,6 +41,13 @@ export async function startTestDatabase(): Promise<TestDatabase> {
     return {
       url: container.getConnectionUri(),
       stop: async () => {
+        // A container stop is a fast shutdown: it would kill sessions still disconnecting.
+        const admin = new Pool({ connectionString: container.getConnectionUri(), max: 1 });
+        try {
+          await waitForSessionsToClose(admin, container.getDatabase());
+        } finally {
+          await admin.end();
+        }
         await container.stop();
       },
     };
@@ -37,16 +61,7 @@ export async function startTestDatabase(): Promise<TestDatabase> {
   return {
     url: url.toString(),
     stop: async () => {
-      // Closed pools may still be disconnecting; dropping with FORCE right away would kill
-      // those sessions and surface as unhandled errors in pg clients that are shutting down.
-      for (let i = 0; i < 50; i++) {
-        const { rows } = await admin.query<{ n: number }>(
-          'SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = $1',
-          [name],
-        );
-        if (rows[0]!.n === 0) break;
-        await new Promise((resolve) => setTimeout(resolve, 50));
-      }
+      await waitForSessionsToClose(admin, name);
       await admin.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
       await admin.end();
     },
