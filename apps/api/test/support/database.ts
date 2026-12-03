@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { PostgreSqlContainer } from '@testcontainers/postgresql';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
-import { Pool } from 'pg';
+import { Client, Pool } from 'pg';
 
 import { MIGRATIONS_FOLDER } from '../../src/db/migrations';
 
@@ -18,7 +18,7 @@ export interface TestDatabase {
  * right away kills those sessions with 57P01, which surfaces as an unhandled error in a pg client
  * that is shutting down and fails the test run.
  */
-async function waitForSessionsToClose(admin: Pool, name: string): Promise<void> {
+async function waitForSessionsToClose(admin: Client | Pool, name: string): Promise<void> {
   for (let i = 0; i < 50; i++) {
     const { rows } = await admin.query<{ n: number }>(
       'SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()',
@@ -42,13 +42,17 @@ export async function startTestDatabase(): Promise<TestDatabase> {
       url: container.getConnectionUri(),
       stop: async () => {
         // A container stop is a fast shutdown: it would kill sessions still disconnecting.
-        const admin = new Pool({ connectionString: container.getConnectionUri(), max: 1 });
+        // The check runs on a single Client, not a Pool: `Client.end()` resolves only once its
+        // own connection is closed, so the check itself cannot leave a session behind.
+        const admin = new Client({ connectionString: container.getConnectionUri() });
         try {
+          await admin.connect();
           await waitForSessionsToClose(admin, container.getDatabase());
         } finally {
-          await admin.end();
+          // The container is stopped even when the check fails; its error is still reported.
+          await admin.end().catch(() => undefined);
+          await container.stop();
         }
-        await container.stop();
       },
     };
   }
