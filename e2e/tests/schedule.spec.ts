@@ -4,11 +4,15 @@ import { adminApi, BASE_URL, loginAsAdmin } from './support';
 
 const SERVICE = 'Pedicure E2E';
 
-/** A weekday about a week ahead (default schedule: Mon–Fri 09:00–18:00), salon-local. */
+/**
+ * A day opening at 09:00 about five weeks ahead: past the seeded demo bookings (up to three weeks
+ * ahead) and inside the 60-day horizon. Mon, Tue, Wed or Fri: the default schedule opens Mon–Fri
+ * at 09:00, the demo schedule opens Thursdays at 10:00 (`./scripts/demo.sh e2e`).
+ */
 function weekdayAhead(): string {
   const day = new Date();
-  day.setUTCDate(day.getUTCDate() + 7);
-  while ([0, 6].includes(day.getUTCDay())) day.setUTCDate(day.getUTCDate() + 1);
+  day.setUTCDate(day.getUTCDate() + 35);
+  while ([0, 4, 6].includes(day.getUTCDay())) day.setUTCDate(day.getUTCDate() + 1);
   return day.toISOString().slice(0, 10);
 }
 

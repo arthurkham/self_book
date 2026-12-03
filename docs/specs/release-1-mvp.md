@@ -21,7 +21,7 @@ R1 is delivered in two milestones. M2 work starts only after a contract with the
 
 **M1 — Local demo (laptop).** Goal: show the product to a prospective client and validate interest.
 
-- Runs on the developer's laptop with one command: Docker Compose demo setup (Caddy on `localhost`, web, api, PostgreSQL, Mailpit) with the same single-origin routing as production. Every port is published on `127.0.0.1` only (ticket 15b): the demo often runs on a cafe or client Wi-Fi.
+- Runs on the developer's laptop with one command (`./scripts/demo.sh`, only Docker needed): Docker Compose demo setup (own project `selfbook-demo` and database volume) (Caddy on `localhost`, web, api, PostgreSQL, Mailpit) with the same single-origin routing as production. Every port is published on `127.0.0.1` only (ticket 15b): the demo often runs on a cafe or client Wi-Fi.
 - Demo data from a `seed:demo` script: salon profile, services, weekly schedule, sample bookings and clients.
 - Config from a local gitignored `.env.demo` with demo-only values (never production secrets). No Infisical.
 - Scope: landing + guest booking + confirmation page, admin login, calendar (desktop and mobile layouts, drag-and-drop), manual booking, time blocks, services, schedule, salon profile, client list with blocking, emails visible in Mailpit, one Playwright E2E test (guest books on landing → booking appears in the admin calendar) run locally.
