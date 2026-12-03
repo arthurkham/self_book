@@ -1,9 +1,12 @@
-# Every push and pull request (spec §19, ticket 22): static checks, unit and integration tests,
-# and the tagged Playwright E2E suite against a throwaway Compose stack. Deploy comes in M2.
+# Every pull request and every push to `dev` / `main` (spec §19, ticket 22): static checks, unit
+# and integration tests, and the tagged Playwright E2E suite against a throwaway Compose stack.
+# Work branches are checked through their pull request only, so each change runs once.
+# Deploy comes in M2.
 name: CI
 
 on:
   push:
+    branches: [dev, main]
   pull_request:
 
 concurrency:
