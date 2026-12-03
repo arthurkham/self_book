@@ -6,5 +6,8 @@ fix:
   - head-branch: ['^fix/', '^hotfix/']
 task:
   - head-branch: ['^task/']
+# Only the release pull request dev → main.
 release:
-  - head-branch: ['^dev$']
+  - all:
+      - head-branch: ['^dev$']
+      - base-branch: ['^main$']
