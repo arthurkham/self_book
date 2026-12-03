@@ -147,11 +147,17 @@ export class AuthService {
    */
   async startTotpSetup(auth: AuthContext): Promise<{ otpauthUri: string }> {
     const aad = totpAad.pending(auth.userId);
-    await this.db
-      .update(sessions)
-      .set({ totpPendingSecretEnc: this.encryption.encrypt(generateTotpSecret(), aad) })
-      .where(and(eq(sessions.idHash, auth.sessionIdHash), isNull(sessions.totpPendingSecretEnc)));
-    const secret = this.encryption.decrypt(await this.pendingSecret(auth), aad);
+    const draft = this.encryption.encrypt(generateTotpSecret(), aad);
+    const stored = await this.withUserLock(auth.userId, async (tx) => {
+      await tx
+        .update(sessions)
+        .set({ totpPendingSecretEnc: draft })
+        .where(
+          and(openStep(auth.sessionIdHash, 'TOTP_SETUP'), isNull(sessions.totpPendingSecretEnc)),
+        );
+      return this.pendingSecret(auth, tx);
+    });
+    const secret = this.encryption.decrypt(stored, aad);
     return { otpauthUri: totpUri(secret, await this.salonName(), auth.email) };
   }
 
@@ -160,14 +166,21 @@ export class AuthService {
    * second factor of this login, so its step is stored as used.
    */
   async confirmTotpSetup(auth: AuthContext, code: string, ip: string): Promise<StepResult> {
-    const now = this.clock.now();
-    this.limits.attempt(ip, auth.userId, now);
+    return this.limited(auth, ip, (now) => this.activateTotp(auth, code, now));
+  }
+
+  /** Null: a wrong code. */
+  private async activateTotp(
+    auth: AuthContext,
+    code: string,
+    now: number,
+  ): Promise<StepResult | null> {
     const secret = this.encryption.decrypt(
       await this.pendingSecret(auth),
       totpAad.pending(auth.userId),
     );
     const step = matchTotpStep(secret, code, now);
-    if (step === null) return this.wrongCode(auth, now);
+    if (step === null) return null;
 
     await this.withUserLock(auth.userId, async (tx) => {
       await this.move(tx, auth, 'TOTP_SETUP', {
@@ -195,38 +208,38 @@ export class AuthService {
    * never confirmed.
    */
   async verifyTotp(auth: AuthContext, code: string, ip: string): Promise<StepResult> {
-    const now = this.clock.now();
-    this.limits.attempt(ip, auth.userId, now);
+    return this.limited(auth, ip, (now) => this.acceptTotp(auth, code, now));
+  }
+
+  /** Null: a wrong code or a replayed one. */
+  private async acceptTotp(
+    auth: AuthContext,
+    code: string,
+    now: number,
+  ): Promise<StepResult | null> {
     const user = await this.user(auth.userId);
     if (!user.totpSecretEnc) throw unauthenticated();
     const secret = this.encryption.decrypt(user.totpSecretEnc, totpAad.active(user.id));
     const step = matchTotpStep(secret, code, now);
-    if (step === null) return this.wrongCode(auth, now);
+    if (step === null) return null;
 
-    const result = await this.withUserLock(
-      user.id,
-      async (tx, current): Promise<StepResult | null> => {
-        const accepted = await tx
-          .update(users)
-          .set({ totpLastStep: step })
-          .where(
-            and(
-              eq(users.id, user.id),
-              or(isNull(users.totpLastStep), lt(users.totpLastStep, step)),
-            ),
-          )
-          .returning({ id: users.id });
-        if (accepted.length !== 1) return null; // a replay: counted below as a wrong code
-        if (!(await this.recoveryCodesDone(current, tx))) {
-          await this.move(tx, auth, 'TOTP_VERIFY', { stage: 'RECOVERY_CODES', failedAttempts: 0 });
-          return { stage: 'RECOVERY_CODES' };
-        }
-        const session = await this.sessions.promote(tx, auth.sessionIdHash, user.id, 'TOTP_VERIFY');
-        if (!session) throw unauthenticated();
-        return { stage: 'FULL', session };
-      },
-    );
-    return result ?? this.wrongCode(auth, now);
+    return this.withUserLock(user.id, async (tx, current): Promise<StepResult | null> => {
+      const accepted = await tx
+        .update(users)
+        .set({ totpLastStep: step })
+        .where(
+          and(eq(users.id, user.id), or(isNull(users.totpLastStep), lt(users.totpLastStep, step))),
+        )
+        .returning({ id: users.id });
+      if (accepted.length !== 1) return null; // a replay
+      if (!(await this.recoveryCodesDone(current, tx))) {
+        await this.move(tx, auth, 'TOTP_VERIFY', { stage: 'RECOVERY_CODES', failedAttempts: 0 });
+        return { stage: 'RECOVERY_CODES' };
+      }
+      const session = await this.sessions.promote(tx, auth.sessionIdHash, user.id, 'TOTP_VERIFY');
+      if (!session) throw unauthenticated();
+      return { stage: 'FULL', session };
+    });
   }
 
   /**
@@ -282,11 +295,32 @@ export class AuthService {
   }
 
   /**
-   * A wrong code: counts against the user's limit and the session's; the 5th wrong code in a
+   * Runs a step that takes a TOTP code within the per-IP and per-user limits. `check` returns null
+   * for a wrong code; the attempt stays counted against the user only then.
+   */
+  private async limited(
+    auth: AuthContext,
+    ip: string,
+    check: (now: number) => Promise<StepResult | null>,
+  ): Promise<StepResult> {
+    const now = this.clock.now();
+    const giveBack = this.limits.attempt(ip, auth.userId, now);
+    let wrong = false;
+    try {
+      const result = await check(now);
+      if (result) return result;
+      wrong = true;
+    } finally {
+      if (!wrong) giveBack();
+    }
+    return this.wrongCode(auth);
+  }
+
+  /**
+   * A wrong code: counts against the session's limit; the 5th wrong code in a
    * session deletes it, in the same transaction as the count. Never logs the code.
    */
-  private async wrongCode(auth: AuthContext, now: number): Promise<never> {
-    this.limits.failed(auth.userId, now);
+  private async wrongCode(auth: AuthContext): Promise<never> {
     this.logger.warn(`Wrong TOTP code (stage ${auth.stage})`);
     const failures = await this.withUserLock(auth.userId, async (tx) => {
       const [row] = await tx
@@ -361,13 +395,13 @@ export class AuthService {
     return (await this.salon.get()).name.trim() || 'selfbook';
   }
 
-  private async pendingSecret(auth: AuthContext): Promise<string> {
-    const [row] = await this.db
-      .select({ secret: sessions.totpPendingSecretEnc, stage: sessions.stage })
+  private async pendingSecret(auth: AuthContext, db: Db = this.db): Promise<string> {
+    const [row] = await db
+      .select({ secret: sessions.totpPendingSecretEnc })
       .from(sessions)
-      .where(eq(sessions.idHash, auth.sessionIdHash))
+      .where(openStep(auth.sessionIdHash, 'TOTP_SETUP'))
       .limit(1);
-    if (!row || row.stage !== 'TOTP_SETUP' || !row.secret) throw unauthenticated();
+    if (!row?.secret) throw unauthenticated();
     return row.secret;
   }
 

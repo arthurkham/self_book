@@ -10,6 +10,7 @@ import { Pool } from 'pg';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { AuthService } from '../src/auth/auth.service';
 import { PasswordService } from '../src/auth/password.service';
 import { SessionService } from '../src/auth/session.service';
 import { totpCode } from '../src/auth/totp';
@@ -498,5 +499,49 @@ describe('login stages (ticket 17)', () => {
     const cookie = sessionCookieOf(await login());
     expect(stageOf(await post('/password', cookie, { newPassword }))).toBe('TOTP_SETUP');
     expect(stageOf(await login(newPassword))).toBe('TOTP_SETUP');
+  });
+
+  it.each([
+    ['before the draft exists', false],
+    ['once the draft exists', true],
+  ])('gives no TOTP draft to a session that expired after the guard: %s', async (_name, draft) => {
+    const cookie = await passwordChanged();
+    if (draft) await post('/totp/setup/start', cookie);
+    const sessions = app.get(SessionService);
+    const resolve = sessions.resolve.bind(sessions);
+    vi.spyOn(sessions, 'resolve').mockImplementationOnce(async (token) => {
+      const auth = await resolve(token);
+      await pool.query(`UPDATE sessions SET created_at = now() - interval '20 minutes',
+                               expires_at = now() - interval '1 second'`);
+      return auth;
+    });
+    const res = await post('/totp/setup/start', cookie);
+    expect(res.status).toBe(401);
+    expect(errorOf(res).code).toBe('UNAUTHENTICATED');
+    const stored = await pool.query('SELECT totp_pending_secret_enc FROM sessions');
+    expect(stored.rows[0].totp_pending_secret_enc === null).toBe(!draft);
+  });
+
+  it('keeps the limit of wrong codes per user when they arrive in parallel', async () => {
+    const { secret } = await totpEnabled();
+    const wrong = totpCode(secret, testClock(app).now() + 10 * 60_000);
+    // 19 wrong codes of the 20, then four more at once.
+    for (const n of [4, 4, 4, 4, 3]) {
+      const cookie = sessionCookieOf(await login(NEW_PASSWORD));
+      for (let i = 0; i < n; i++) await post('/totp/verify', cookie, { code: wrong });
+    }
+    const cookies: string[] = [];
+    for (let i = 0; i < 4; i++) cookies.push(sessionCookieOf(await login(NEW_PASSWORD)));
+    // Slow reads after the limit check, so that all four are in flight together.
+    const service = app.get(AuthService) as unknown as { user(id: string): Promise<unknown> };
+    const read = service.user.bind(service);
+    vi.spyOn(service, 'user').mockImplementation(async (id) => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      return read(id);
+    });
+    const results = await Promise.all(
+      cookies.map((cookie) => post('/totp/verify', cookie, { code: wrong })),
+    );
+    expect(results.map((r) => r.status).sort()).toEqual([401, 429, 429, 429]);
   });
 });
