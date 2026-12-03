@@ -572,7 +572,13 @@
         "copied": "Skopiowano.",
         "copyFailed": "Nie udało się skopiować. Pobierz plik albo przepisz kody.",
         "download": "Pobierz .txt",
-        "confirm": "Kody zapisane"
+        "confirm": "Zakończ",
+        "saved": "Zapisałem(-am) kody w bezpiecznym miejscu",
+        "file": {
+          "title": "{salon} – kody odzyskiwania",
+          "email": "Login: {email}",
+          "date": "Data: {date}"
+        }
       }
     }
   },

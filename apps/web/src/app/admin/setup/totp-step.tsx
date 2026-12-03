@@ -7,7 +7,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { TotpCodeForm } from '@/components/admin/auth/totp-code-form';
 import { useLoginStep } from '@/components/admin/auth/use-login-step';
-import { Button, Stack, Text } from '@/components/admin/ui';
+import { Button, Code, Stack, Text } from '@/components/admin/ui';
 import { adminRequest } from '@/lib/admin-request';
 import type { StepError } from '@/lib/login-stage';
 import { manualKey } from '@/lib/totp-key';
@@ -68,9 +68,9 @@ export function TotpStep() {
         <Text size="sm" tone="muted">
           {t('manual')}
         </Text>
-        <code className={styles.key} data-testid="totp-key">
+        <Code block data-testid="totp-key">
           {draft.key}
-        </code>
+        </Code>
       </div>
       <TotpCodeForm endpoint="setup" />
     </Stack>

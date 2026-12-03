@@ -26,7 +26,14 @@ import { CLOCK, type Clock } from './clock';
 import { normalizePassword, passwordProblem } from './password-policy';
 import { PasswordService } from './password.service';
 import { generateRecoveryCodes } from './recovery-codes';
-import { type IssuedSession, type SessionMeta, SessionService } from './session.service';
+import {
+  type Db,
+  type IssuedSession,
+  openStep,
+  type SessionMeta,
+  SessionService,
+  type UnfinishedStage,
+} from './session.service';
 import { generateTotpSecret, matchTotpStep, totpUri } from './totp';
 import { TOTP_SESSION_FAILURE_LIMIT, TotpLimits } from './totp-limits';
 
@@ -51,6 +58,8 @@ const unauthenticated = () =>
     message: 'Authentication required',
   });
 
+type Tx = Parameters<Parameters<Database['transaction']>[0]>[0];
+
 /** The session was deleted after too many wrong codes: the controller clears the cookie. */
 export class SessionClosedException extends UnauthorizedException {
   constructor() {
@@ -60,8 +69,12 @@ export class SessionClosedException extends UnauthorizedException {
 
 /**
  * Login and its stages (spec §2.2–2.3, ADR-0004): password, forced password change, TOTP
- * enrollment, recovery codes, TOTP on every later login. Every step checks the session's stage
- * again inside its transaction, so parallel requests cannot skip or repeat a step.
+ * enrollment, recovery codes, TOTP on every later login.
+ *
+ * Everything that issues or moves a session, or replaces what a login depends on, runs under a
+ * lock of the user row (`withUserLock`) and checks the user and the session again inside it, so
+ * parallel requests cannot skip or repeat a step, or act on a password or codes just replaced.
+ * Slow work (Argon2) happens before the lock.
  */
 @Injectable()
 export class AuthService {
@@ -92,10 +105,14 @@ export class AuthService {
       : await this.passwords.verifyAgainstDummy(input.password);
     if (!user || !valid) throw invalidCredentials();
 
-    await this.sessions.deleteExpiredUnfinished(user.id);
-    const stage = stageAtLogin(user);
-    const session = await this.sessions.create(user.id, meta, stage);
-    return { stage, session };
+    return this.withUserLock(user.id, async (tx, current) => {
+      // Changed while it was being verified: the old password gets no session.
+      if (current.passwordHash !== user.passwordHash) throw invalidCredentials();
+      await this.sessions.deleteExpiredUnfinished(user.id, tx);
+      const stage = stageAtLogin(current);
+      const session = await this.sessions.create(user.id, meta, stage, tx);
+      return { stage, session };
+    });
   }
 
   /** Stage `PASSWORD_CHANGE`: sets the new password and revokes the user's other sessions. */
@@ -109,21 +126,19 @@ export class AuthService {
     if (problem) throw validationException([{ message: problem, path: ['newPassword'] }]);
 
     const passwordHash = await this.passwords.hash(normalizePassword(newPassword));
-    const next: LoginStage = user.totpEnabledAt ? 'TOTP_VERIFY' : 'TOTP_SETUP';
-    await this.db.transaction(async (tx) => {
-      const moved = await tx
-        .update(sessions)
-        .set({ stage: next })
-        .where(and(eq(sessions.idHash, auth.sessionIdHash), eq(sessions.stage, 'PASSWORD_CHANGE')))
-        .returning({ idHash: sessions.idHash });
-      if (moved.length !== 1) throw unauthenticated();
+    return this.withUserLock(user.id, async (tx, current) => {
+      if (!current.mustChangePassword || current.passwordHash !== user.passwordHash) {
+        throw unauthenticated();
+      }
+      const stage = current.totpEnabledAt ? 'TOTP_VERIFY' : 'TOTP_SETUP';
+      await this.move(tx, auth, 'PASSWORD_CHANGE', { stage });
       await tx
         .update(users)
         .set({ passwordHash, mustChangePassword: false })
         .where(eq(users.id, user.id));
       await this.sessions.revokeOthers(tx, user.id, auth.sessionIdHash);
+      return { stage };
     });
-    return { stage: next };
   }
 
   /**
@@ -137,8 +152,7 @@ export class AuthService {
       .set({ totpPendingSecretEnc: this.encryption.encrypt(generateTotpSecret(), aad) })
       .where(and(eq(sessions.idHash, auth.sessionIdHash), isNull(sessions.totpPendingSecretEnc)));
     const secret = this.encryption.decrypt(await this.pendingSecret(auth), aad);
-    const issuer = (await this.salon.get()).name.trim() || 'selfbook';
-    return { otpauthUri: totpUri(secret, issuer, auth.email) };
+    return { otpauthUri: totpUri(secret, await this.salonName(), auth.email) };
   }
 
   /**
@@ -155,13 +169,12 @@ export class AuthService {
     const step = matchTotpStep(secret, code, now);
     if (step === null) return this.wrongCode(auth, now);
 
-    await this.db.transaction(async (tx) => {
-      const moved = await tx
-        .update(sessions)
-        .set({ stage: 'RECOVERY_CODES', totpPendingSecretEnc: null, failedAttempts: 0 })
-        .where(and(eq(sessions.idHash, auth.sessionIdHash), eq(sessions.stage, 'TOTP_SETUP')))
-        .returning({ idHash: sessions.idHash });
-      if (moved.length !== 1) throw unauthenticated();
+    await this.withUserLock(auth.userId, async (tx) => {
+      await this.move(tx, auth, 'TOTP_SETUP', {
+        stage: 'RECOVERY_CODES',
+        totpPendingSecretEnc: null,
+        failedAttempts: 0,
+      });
       const activated = await tx
         .update(users)
         .set({
@@ -190,29 +203,29 @@ export class AuthService {
     const step = matchTotpStep(secret, code, now);
     if (step === null) return this.wrongCode(auth, now);
 
-    const codesDone = await this.recoveryCodesDone(user);
-    const result = await this.db.transaction(async (tx): Promise<StepResult | null> => {
-      const accepted = await tx
-        .update(users)
-        .set({ totpLastStep: step })
-        .where(
-          and(eq(users.id, user.id), or(isNull(users.totpLastStep), lt(users.totpLastStep, step))),
-        )
-        .returning({ id: users.id });
-      if (accepted.length !== 1) return null; // replay: rolled back below as a wrong code
-      if (!codesDone) {
-        const moved = await tx
-          .update(sessions)
-          .set({ stage: 'RECOVERY_CODES', failedAttempts: 0 })
-          .where(and(eq(sessions.idHash, auth.sessionIdHash), eq(sessions.stage, 'TOTP_VERIFY')))
-          .returning({ idHash: sessions.idHash });
-        if (moved.length !== 1) throw unauthenticated();
-        return { stage: 'RECOVERY_CODES' };
-      }
-      const session = await this.sessions.promote(tx, auth.sessionIdHash, user.id);
-      if (!session) throw unauthenticated();
-      return { stage: 'FULL', session };
-    });
+    const result = await this.withUserLock(
+      user.id,
+      async (tx, current): Promise<StepResult | null> => {
+        const accepted = await tx
+          .update(users)
+          .set({ totpLastStep: step })
+          .where(
+            and(
+              eq(users.id, user.id),
+              or(isNull(users.totpLastStep), lt(users.totpLastStep, step)),
+            ),
+          )
+          .returning({ id: users.id });
+        if (accepted.length !== 1) return null; // a replay: counted below as a wrong code
+        if (!(await this.recoveryCodesDone(current, tx))) {
+          await this.move(tx, auth, 'TOTP_VERIFY', { stage: 'RECOVERY_CODES', failedAttempts: 0 });
+          return { stage: 'RECOVERY_CODES' };
+        }
+        const session = await this.sessions.promote(tx, auth.sessionIdHash, user.id, 'TOTP_VERIFY');
+        if (!session) throw unauthenticated();
+        return { stage: 'FULL', session };
+      },
+    );
     return result ?? this.wrongCode(auth, now);
   }
 
@@ -224,18 +237,24 @@ export class AuthService {
     const codes = generateRecoveryCodes();
     const hashes = await Promise.all(codes.map((c) => this.passwords.hash(c.replace('-', ''))));
     const batchId = randomUUID();
-    await this.db.transaction(async (tx) => {
+    const salonName = await this.salonName();
+    await this.withUserLock(auth.userId, async (tx) => {
+      await this.requireOpenStep(tx, auth, 'RECOVERY_CODES');
       await tx.delete(recoveryCodes).where(eq(recoveryCodes.userId, auth.userId));
       await tx
         .insert(recoveryCodes)
         .values(hashes.map((codeHash) => ({ userId: auth.userId, batchId, codeHash })));
     });
-    return { batchId, codes };
+    return { batchId, codes, salonName, email: auth.email };
   }
 
-  /** Stage `RECOVERY_CODES`: confirms the set that is current now and finishes the login. */
+  /**
+   * Stage `RECOVERY_CODES`: confirms the set that is current now and finishes the login. Other
+   * sessions of the user that wait for this step are revoked: they could replace the set.
+   */
   async confirmRecoveryCodes(auth: AuthContext, batchId: string): Promise<StepResult> {
-    return this.db.transaction(async (tx) => {
+    return this.withUserLock(auth.userId, async (tx) => {
+      await this.requireOpenStep(tx, auth, 'RECOVERY_CODES');
       const [{ n } = { n: 0 }] = await tx
         .select({ n: count() })
         .from(recoveryCodes)
@@ -250,36 +269,82 @@ export class AuthService {
         .update(users)
         .set({ recoveryCodesConfirmedBatchId: batchId })
         .where(eq(users.id, auth.userId));
-      const session = await this.sessions.promote(tx, auth.sessionIdHash, auth.userId);
+      const session = await this.sessions.promote(
+        tx,
+        auth.sessionIdHash,
+        auth.userId,
+        'RECOVERY_CODES',
+      );
       if (!session) throw unauthenticated();
+      await this.sessions.revokeStage(tx, auth.userId, 'RECOVERY_CODES');
       return { stage: 'FULL' as const, session };
     });
   }
 
   /**
    * A wrong code: counts against the user's limit and the session's; the 5th wrong code in a
-   * session deletes it. Never logs the code.
+   * session deletes it, in the same transaction as the count. Never logs the code.
    */
   private async wrongCode(auth: AuthContext, now: number): Promise<never> {
     this.limits.failed(auth.userId, now);
-    const [row] = await this.db
-      .update(sessions)
-      .set({ failedAttempts: sql`${sessions.failedAttempts} + 1` })
-      .where(eq(sessions.idHash, auth.sessionIdHash))
-      .returning({ failedAttempts: sessions.failedAttempts });
     this.logger.warn(`Wrong TOTP code (stage ${auth.stage})`);
-    if (!row || row.failedAttempts >= TOTP_SESSION_FAILURE_LIMIT) {
-      await this.sessions.revoke(auth.sessionIdHash);
-      throw new SessionClosedException();
-    }
+    const failures = await this.withUserLock(auth.userId, async (tx) => {
+      const [row] = await tx
+        .update(sessions)
+        .set({ failedAttempts: sql`${sessions.failedAttempts} + 1` })
+        .where(openStep(auth.sessionIdHash, auth.stage as UnfinishedStage))
+        .returning({ failedAttempts: sessions.failedAttempts });
+      if (!row) throw unauthenticated();
+      if (row.failedAttempts >= TOTP_SESSION_FAILURE_LIMIT) {
+        await this.sessions.revoke(auth.sessionIdHash, tx);
+      }
+      return row.failedAttempts;
+    });
+    if (failures >= TOTP_SESSION_FAILURE_LIMIT) throw new SessionClosedException();
     throw new UnauthorizedException({ code: AuthErrorCode.InvalidCode, message: 'Wrong code' });
   }
 
+  /**
+   * Runs `step` in a transaction that holds a lock of the user row; `user` is read under the lock.
+   * Take this lock first: one order of locks, no deadlocks.
+   */
+  private withUserLock<T>(userId: string, step: (tx: Tx, user: UserRow) => Promise<T>): Promise<T> {
+    return this.db.transaction(async (tx) => {
+      const [user] = await tx.select().from(users).where(eq(users.id, userId)).for('no key update');
+      if (!user) throw unauthenticated();
+      return step(tx, user);
+    });
+  }
+
+  /** Writes a step to the session; `401` when it may not take that step any more. */
+  private async move(
+    tx: Tx,
+    auth: AuthContext,
+    from: UnfinishedStage,
+    changes: Partial<typeof sessions.$inferInsert>,
+  ): Promise<void> {
+    const moved = await tx
+      .update(sessions)
+      .set(changes)
+      .where(openStep(auth.sessionIdHash, from))
+      .returning({ idHash: sessions.idHash });
+    if (moved.length !== 1) throw unauthenticated();
+  }
+
+  private async requireOpenStep(tx: Tx, auth: AuthContext, stage: UnfinishedStage): Promise<void> {
+    const rows = await tx
+      .select({ idHash: sessions.idHash })
+      .from(sessions)
+      .where(openStep(auth.sessionIdHash, stage))
+      .for('update');
+    if (rows.length !== 1) throw unauthenticated();
+  }
+
   /** Recovery codes are done when waived (pre-configured admin) or the current set is confirmed. */
-  private async recoveryCodesDone(user: UserRow): Promise<boolean> {
+  private async recoveryCodesDone(user: UserRow, db: Db): Promise<boolean> {
     if (user.recoveryCodesWaivedAt) return true;
     if (!user.recoveryCodesConfirmedBatchId) return false;
-    const [{ n } = { n: 0 }] = await this.db
+    const [{ n } = { n: 0 }] = await db
       .select({ n: count() })
       .from(recoveryCodes)
       .where(
@@ -289,6 +354,11 @@ export class AuthService {
         ),
       );
     return n > 0;
+  }
+
+  /** The label of this installation in an authenticator and in the recovery codes file. */
+  private async salonName(): Promise<string> {
+    return (await this.salon.get()).name.trim() || 'selfbook';
   }
 
   private async pendingSecret(auth: AuthContext): Promise<string> {

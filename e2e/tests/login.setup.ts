@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises';
+
 import { expect, type Page, test as setup } from '@playwright/test';
 
 import { STATE_FILE } from './auth-files';
@@ -31,7 +33,16 @@ async function firstLogin(page: Page): Promise<void> {
   // Step 3: recovery codes.
   await page.getByRole('button', { name: 'Wygeneruj kody' }).click();
   await expect(page.getByRole('list', { name: 'Kody odzyskiwania' }).locator('li')).toHaveCount(8);
-  await page.getByRole('button', { name: 'Kody zapisane' }).click();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Pobierz .txt' }).click();
+  const file = await readFile(await (await download).path(), 'utf8');
+  expect(file).toContain(`Login: ${ADMIN.email}`);
+  expect(file).toMatch(/^Data: \d{4}-\d{2}-\d{2}$/m);
+
+  const finish = page.getByRole('button', { name: 'Zakończ' });
+  await expect(finish).toBeDisabled();
+  await page.getByRole('checkbox', { name: /Zapisałem/ }).check();
+  await finish.click();
   await expect(page).toHaveURL(/\/admin\/calendar/);
 }
 

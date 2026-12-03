@@ -37,12 +37,12 @@ export class PasswordService {
   }
 
   /**
-   * Burns the same time as a real check when the user does not exist,
-   * so response timing does not reveal which emails are registered.
+   * Burns the same time as a refused real check when the user does not exist (as many Argon2
+   * verifications for the same input), so response timing does not reveal registered emails.
    */
   async verifyAgainstDummy(password: string): Promise<false> {
     this.dummyHash ??= this.hash(randomBytes(32).toString('hex'));
-    await this.verify(await this.dummyHash, password);
+    await this.verifyTyped(await this.dummyHash, password);
     return false;
   }
 }

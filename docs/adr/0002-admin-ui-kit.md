@@ -11,7 +11,7 @@ By ticket 15a every admin screen existed, each with its own CSS: buttons, inputs
 
 ## Decision
 
-- A small UI kit in `apps/web/src/components/admin/ui`, imported from its `index.ts`: `Button`, `Field` + `Input` / `Textarea` / `Select` / `Checkbox` / `Radio`, `Fieldset`, `Dialog` (+ `ConfirmDialog`), `Menu`, `Tabs`, `Segmented`, `Badge`, `Notice`, `Text`, `useToast`, layout pieces (`PageHeader`, `Section`, `Panel`, `Stack`, `Inline`, `StickyActions`, `DescriptionList`, `List`, `RowList`, `SortableList`).
+- A small UI kit in `apps/web/src/components/admin/ui`, imported from its `index.ts`: `Button`, `Field` + `Input` / `Textarea` / `Select` / `Checkbox` / `Radio`, `Fieldset`, `Dialog` (+ `ConfirmDialog`), `Menu`, `Tabs`, `Segmented`, `Badge`, `Notice`, `Text`, `Code`, `useToast`, layout pieces (`PageHeader`, `Section`, `Panel`, `Stack`, `Inline`, `StickyActions`, `DescriptionList`, `List`, `RowList`, `SortableList`).
 - Design tokens in `components/admin/ui/tokens.scss` (colour roles, 4px spacing scale, type scale, radius, control heights, focus ring, shadows, layers, motion), loaded only by the admin root layout. The public site keeps the overlay's `--brand-*` tokens.
 - Screens never define their own buttons, inputs, colours or dialogs; their CSS Modules hold layout only and use tokens instead of raw values.
 - Built on native elements (`<dialog>`, `<details>`, form controls) with CSS Modules — no component library, no CSS-in-JS, no Tailwind.

@@ -572,7 +572,13 @@
         "copied": "Copied.",
         "copyFailed": "Could not copy. Download the file or write the codes down.",
         "download": "Download .txt",
-        "confirm": "I saved the codes"
+        "confirm": "Finish",
+        "saved": "I saved the codes",
+        "file": {
+          "title": "{salon} – recovery codes",
+          "email": "Login: {email}",
+          "date": "Date: {date}"
+        }
       }
     }
   },

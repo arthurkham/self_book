@@ -8,7 +8,7 @@ import {
 } from '@selfbook/contracts';
 import { Pool } from 'pg';
 import request from 'supertest';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { PasswordService } from '../src/auth/password.service';
 import { SessionService } from '../src/auth/session.service';
@@ -65,6 +65,36 @@ describe('login stages (ticket 17)', () => {
     const res = await post('/totp/setup', cookie, { code: nextTotpCode(app, secret) });
     expect(stageOf(res)).toBe('RECOVERY_CODES');
     return { cookie, secret };
+  }
+
+  /**
+   * Sends the requests while another connection holds the locks of `lock`, waits until all of
+   * them wait for a lock, runs `during` and lets them go on.
+   */
+  async function whileLocked(
+    lock: string,
+    send: (() => PromiseLike<request.Response>)[],
+    during: () => Promise<unknown> = async () => {},
+  ): Promise<request.Response[]> {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(lock);
+      const responses = Promise.all(send.map((request) => Promise.resolve(request())));
+      await vi.waitFor(async () => {
+        const waiting = await pool.query(
+          `SELECT 1 FROM pg_stat_activity
+            WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+        );
+        expect(waiting.rowCount).toBe(send.length);
+      });
+      await during();
+      await client.query('COMMIT');
+      return await responses;
+    } finally {
+      await client.query('ROLLBACK');
+      client.release();
+    }
   }
 
   beforeAll(async () => {
@@ -136,7 +166,8 @@ describe('login stages (ticket 17)', () => {
 
     const issued = await post('/recovery-codes', cookie);
     expect(issued.headers['cache-control']).toBe('no-store');
-    const { batchId, codes } = RecoveryCodesResponseSchema.parse(issued.body);
+    const { batchId, codes, email, salonName } = RecoveryCodesResponseSchema.parse(issued.body);
+    expect({ email, salonName }).toEqual({ email: ADMIN.email, salonName: 'selfbook' });
     expect(new Set(codes).size).toBe(8);
     const stored = await pool.query('SELECT code_hash FROM recovery_codes');
     expect(stored.rows).toHaveLength(8);
@@ -339,5 +370,133 @@ describe('login stages (ticket 17)', () => {
     await login(NEW_PASSWORD);
     const rows = await pool.query('SELECT totp_pending_secret_enc FROM sessions');
     expect(rows.rows).toEqual([{ totp_pending_secret_enc: null }]);
+  });
+
+  it('never gives the old password a session once the password has been changed', async () => {
+    const cookie = sessionCookieOf(await login());
+    const passwords = app.get(PasswordService);
+    const verify = passwords.verifyTyped.bind(passwords);
+    let release!: () => void;
+    let verified!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const reached = new Promise<void>((resolve) => (verified = resolve));
+    vi.spyOn(passwords, 'verifyTyped').mockImplementationOnce(async (hash, password) => {
+      const ok = await verify(hash, password);
+      verified();
+      await gate;
+      return ok;
+    });
+
+    // A second login with the old password is verified, then the password changes.
+    const late = Promise.resolve(login());
+    await reached;
+    expect(stageOf(await post('/password', cookie, { newPassword: NEW_PASSWORD }))).toBe(
+      'TOTP_SETUP',
+    );
+    release();
+    const res = await late;
+    expect(res.status).toBe(401);
+    expect(errorOf(res).code).toBe('INVALID_CREDENTIALS');
+    expect((await pool.query('SELECT count(*)::int AS n FROM sessions')).rows[0].n).toBe(1);
+  });
+
+  it('changes the password once when two sessions send a new one in parallel', async () => {
+    const cookies = [sessionCookieOf(await login()), sessionCookieOf(await login())];
+    const results = await Promise.all(
+      cookies.map((cookie, i) =>
+        post('/password', cookie, { newPassword: `${NEW_PASSWORD} ${i}` }),
+      ),
+    );
+    expect(results.map((r) => r.status).sort()).toEqual([200, 401]);
+    expect((await pool.query('SELECT count(*)::int AS n FROM sessions')).rows[0].n).toBe(1);
+    const winner = results.findIndex((r) => r.status === 200);
+    expect((await login(`${NEW_PASSWORD} ${winner}`)).status).toBe(200);
+  });
+
+  it('keeps one set of recovery codes when two are issued in parallel', async () => {
+    const { cookie } = await totpEnabled();
+    await post('/recovery-codes', cookie);
+    // Both requests are past their reads and wait to replace the stored set.
+    const results = await whileLocked(
+      'SELECT * FROM recovery_codes FOR UPDATE',
+      [1, 2].map(() => () => post('/recovery-codes', cookie)),
+    );
+    expect(results.map((r) => r.status)).toEqual([200, 200]);
+    const stored = await pool.query(
+      'SELECT batch_id, count(*)::int AS n FROM recovery_codes GROUP BY batch_id',
+    );
+    expect(stored.rows).toEqual([{ batch_id: expect.any(String), n: 8 }]);
+  });
+
+  it('does not finish a login with a set that is replaced while it is confirmed', async () => {
+    const { cookie } = await totpEnabled();
+    const { batchId } = RecoveryCodesResponseSchema.parse(
+      (await post('/recovery-codes', cookie)).body,
+    );
+    const [confirmed, issued] = await Promise.all([
+      post('/recovery-codes/confirm', cookie, { batchId }),
+      post('/recovery-codes', cookie),
+    ]);
+    const stored = await pool.query('SELECT DISTINCT batch_id FROM recovery_codes');
+    expect(stored.rows).toHaveLength(1);
+    if (confirmed.status === 200) {
+      expect(issued.status).toBe(401);
+      expect(stored.rows[0].batch_id).toBe(batchId);
+    } else {
+      expect(confirmed.status).toBe(409);
+      expect(issued.status).toBe(200);
+    }
+  });
+
+  it('cannot replace the confirmed set from another unfinished session', async () => {
+    const { cookie, secret } = await totpEnabled();
+    const other = sessionCookieOf(await login(NEW_PASSWORD));
+    await post('/totp/verify', other, { code: nextTotpCode(app, secret) });
+    const { batchId } = RecoveryCodesResponseSchema.parse(
+      (await post('/recovery-codes', cookie)).body,
+    );
+    expect(stageOf(await post('/recovery-codes/confirm', cookie, { batchId }))).toBe('FULL');
+    expect((await post('/recovery-codes', other)).status).toBe(401);
+    const stored = await pool.query('SELECT DISTINCT batch_id FROM recovery_codes');
+    expect(stored.rows).toEqual([{ batch_id: batchId }]);
+  });
+
+  it('does not finish a login whose session expires during the last step', async () => {
+    const { cookie } = await totpEnabled();
+    const { batchId } = RecoveryCodesResponseSchema.parse(
+      (await post('/recovery-codes', cookie)).body,
+    );
+    const [res] = await whileLocked(
+      'SELECT id FROM users FOR UPDATE',
+      [() => post('/recovery-codes/confirm', cookie, { batchId })],
+      () =>
+        pool.query(`UPDATE sessions SET created_at = now() - interval '20 minutes',
+                           expires_at = now() - interval '1 second'`),
+    );
+    expect(res!.status).toBe(401);
+    const full = await pool.query(`SELECT count(*)::int AS n FROM sessions WHERE stage = 'FULL'`);
+    expect(full.rows[0].n).toBe(0);
+  });
+
+  it('does not accept a code once the session has reached the limit of wrong codes', async () => {
+    const { secret } = await totpEnabled();
+    const cookie = sessionCookieOf(await login(NEW_PASSWORD));
+    const code = nextTotpCode(app, secret);
+    const [res] = await whileLocked(
+      'SELECT id FROM users FOR UPDATE',
+      [() => post('/totp/verify', cookie, { code })],
+      () => pool.query(`UPDATE sessions SET failed_attempts = 5 WHERE stage = 'TOTP_VERIFY'`),
+    );
+    expect(res!.status).toBe(401);
+    expect(errorOf(res!).code).toBe('UNAUTHENTICATED');
+  });
+
+  it.each([
+    ['outside the BMP, 512 UTF-16 code units', '\u{1F511}\u{1F40E}'.repeat(128)],
+    ['typed decomposed, longer than 256 before NFC', 'e\u0301a\u0300'.repeat(100)],
+  ])('logs in with a long new password: %s', async (_name, newPassword) => {
+    const cookie = sessionCookieOf(await login());
+    expect(stageOf(await post('/password', cookie, { newPassword }))).toBe('TOTP_SETUP');
+    expect(stageOf(await login(newPassword))).toBe('TOTP_SETUP');
   });
 });

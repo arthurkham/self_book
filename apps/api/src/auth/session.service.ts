@@ -1,11 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { LoginStage } from '@selfbook/contracts';
-import { and, eq, lt, lte, ne } from 'drizzle-orm';
+import { and, eq, gt, lt, lte, ne } from 'drizzle-orm';
 
 import { DB, type Database } from '../db/db.module';
 import { sessions, users } from '../db/schema';
 import type { AuthContext } from './auth-context';
 import { generateSessionToken, hashSessionToken } from './session-token';
+import { TOTP_SESSION_FAILURE_LIMIT } from './totp-limits';
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -31,7 +32,23 @@ export interface SessionMeta {
 }
 
 /** A database handle or an open transaction. */
-type Db = Pick<Database, 'insert' | 'delete' | 'update' | 'select'>;
+export type Db = Pick<Database, 'insert' | 'delete' | 'update' | 'select'>;
+
+export type UnfinishedStage = Exclude<LoginStage, 'FULL'>;
+
+/**
+ * The unfinished session, only while it may still take a step: in `stage`, not expired and below
+ * the limit of wrong codes. Every write of a step carries this condition, because the guard's
+ * check of the session is older than the write.
+ */
+export function openStep(idHash: string, stage: UnfinishedStage, now: Date = new Date()) {
+  return and(
+    eq(sessions.idHash, idHash),
+    eq(sessions.stage, stage),
+    gt(sessions.expiresAt, now),
+    lt(sessions.failedAttempts, TOTP_SESSION_FAILURE_LIMIT),
+  );
+}
 
 @Injectable()
 export class SessionService {
@@ -109,27 +126,40 @@ export class SessionService {
 
   /**
    * Finishes a login: deletes the unfinished session and creates a `FULL` one (new token) in the
-   * caller's transaction. Returns null when the unfinished session is gone (finished or revoked
-   * in parallel), so it can never be finished twice. Set the cookie only after the commit.
+   * caller's transaction. Returns null when the session may not take the step any more (finished,
+   * revoked or expired in the meantime), so it can never be finished twice. Set the cookie only
+   * after the commit.
    */
-  async promote(tx: Db, idHash: string, userId: string): Promise<IssuedSession | null> {
+  async promote(
+    tx: Db,
+    idHash: string,
+    userId: string,
+    from: UnfinishedStage,
+  ): Promise<IssuedSession | null> {
     const [old] = await tx
       .delete(sessions)
-      .where(
-        and(eq(sessions.idHash, idHash), eq(sessions.userId, userId), ne(sessions.stage, 'FULL')),
-      )
+      .where(and(openStep(idHash, from), eq(sessions.userId, userId)))
       .returning({ userAgent: sessions.userAgent, ip: sessions.ip });
     if (!old) return null;
     return this.create(userId, { userAgent: old.userAgent, ip: old.ip }, 'FULL', tx);
   }
 
   /** Deletes the user's unfinished sessions that already expired (their draft TOTP secrets too). */
-  async deleteExpiredUnfinished(userId: string, now: Date = new Date()): Promise<void> {
-    await this.db
+  async deleteExpiredUnfinished(
+    userId: string,
+    db: Db = this.db,
+    now: Date = new Date(),
+  ): Promise<void> {
+    await db
       .delete(sessions)
       .where(
         and(eq(sessions.userId, userId), ne(sessions.stage, 'FULL'), lte(sessions.expiresAt, now)),
       );
+  }
+
+  /** Revokes the user's sessions that are in `stage`. */
+  async revokeStage(tx: Db, userId: string, stage: UnfinishedStage): Promise<void> {
+    await tx.delete(sessions).where(and(eq(sessions.userId, userId), eq(sessions.stage, stage)));
   }
 
   /** Revokes every session of the user except `keepIdHash` (spec §2.3: password change). */
@@ -140,8 +170,8 @@ export class SessionService {
   }
 
   /** Revocation = delete the row (spec §2.3). Idempotent. */
-  async revoke(idHash: string): Promise<void> {
-    await this.db.delete(sessions).where(eq(sessions.idHash, idHash));
+  async revoke(idHash: string, db: Db = this.db): Promise<void> {
+    await db.delete(sessions).where(eq(sessions.idHash, idHash));
   }
 
   async revokeToken(token: string): Promise<void> {

@@ -3,10 +3,21 @@ import { z } from 'zod';
 /** Emails are compared and stored trimmed and lower-cased. */
 export const EmailSchema = z.string().trim().toLowerCase().pipe(z.email().max(254));
 
+/** Password rules (spec §2.2): code points after NFC normalization. */
+export const PASSWORD_MIN = 12;
+export const PASSWORD_MAX = 256;
+
+/**
+ * The most a typed password may be before normalization (code points). One limit for setting and
+ * for logging in: a decomposed (NFD) input is longer than its NFC form, and whatever was accepted
+ * as a new password must also be accepted at login.
+ */
+export const PASSWORD_INPUT_MAX = 4 * PASSWORD_MAX;
+
 /** `POST /api/auth/login` body. */
 export const LoginRequestSchema = z.object({
   email: EmailSchema,
-  password: z.string().min(1).max(256),
+  password: z.string().min(1).max(PASSWORD_INPUT_MAX),
 });
 export type LoginRequestInput = z.input<typeof LoginRequestSchema>;
 export type LoginRequest = z.output<typeof LoginRequestSchema>;
@@ -38,12 +49,10 @@ export const MeResponseSchema = z.discriminatedUnion('stage', [
 export type MeResponse = z.infer<typeof MeResponseSchema>;
 
 /** `POST /api/auth/password` (stage `PASSWORD_CHANGE`). Rules are checked by the API (§2.2). */
-export const PasswordChangeRequestSchema = z.object({ newPassword: z.string().min(1).max(1024) });
+export const PasswordChangeRequestSchema = z.object({
+  newPassword: z.string().min(1).max(PASSWORD_INPUT_MAX),
+});
 export type PasswordChangeRequest = z.infer<typeof PasswordChangeRequestSchema>;
-
-/** Password rules, also the client-side length hint (spec §2.2). */
-export const PASSWORD_MIN = 12;
-export const PASSWORD_MAX = 256;
 
 /** `POST /api/auth/totp/setup` and `POST /api/auth/totp/verify`: a 6-digit code. */
 export const TotpCodeRequestSchema = z.object({
@@ -62,10 +71,15 @@ export type TotpCodeRequest = z.output<typeof TotpCodeRequestSchema>;
 export const TotpSetupStartResponseSchema = z.object({ otpauthUri: z.string() });
 export type TotpSetupStartResponse = z.infer<typeof TotpSetupStartResponseSchema>;
 
-/** `POST /api/auth/recovery-codes`: a new set of 8 codes, shown once. */
+/**
+ * `POST /api/auth/recovery-codes`: a new set of 8 codes, shown once, with the salon name and the
+ * login email that label the downloaded file.
+ */
 export const RecoveryCodesResponseSchema = z.object({
   batchId: z.uuid(),
   codes: z.array(z.string()).length(8),
+  salonName: z.string(),
+  email: z.string(),
 });
 export type RecoveryCodesResponse = z.infer<typeof RecoveryCodesResponseSchema>;
 

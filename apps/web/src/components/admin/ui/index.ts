@@ -5,6 +5,7 @@
  */
 export { Badge } from './badge';
 export { Button, ButtonLink, buttonClass, type ButtonVariant } from './button';
+export { Code } from './code';
 export { ConfirmDialog } from './confirm-dialog';
 export { cx } from './cx';
 export { Dialog, DialogActions, DialogHeader } from './dialog';

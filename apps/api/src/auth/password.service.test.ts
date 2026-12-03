@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { PasswordService } from './password.service';
 
@@ -23,4 +23,18 @@ describe('PasswordService', () => {
   it('dummy verification always fails', async () => {
     expect(await passwords.verifyAgainstDummy('anything')).toBe(false);
   });
+
+  it.each(['plain password', 'decompose\u0301d password'])(
+    'refuses with the same number of verifications with and without an account: %j',
+    async (typed) => {
+      const hash = await passwords.hash('s3cret-password');
+      const verify = vi.spyOn(passwords, 'verify');
+      expect(await passwords.verifyTyped(hash, typed)).toBe(false);
+      const withAccount = verify.mock.calls.length;
+      verify.mockClear();
+      expect(await passwords.verifyAgainstDummy(typed)).toBe(false);
+      expect(verify.mock.calls.length).toBe(withAccount);
+      verify.mockRestore();
+    },
+  );
 });

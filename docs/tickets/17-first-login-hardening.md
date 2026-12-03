@@ -34,7 +34,7 @@ Design: [ADR-0004](../adr/0004-login-stages-and-totp.md), spec §2.2, §2.3, §9
 - [ ] `POST /auth/totp/verify` (stage `TOTP_VERIFY`): valid code → `FULL`, or `RECOVERY_CODES` if the current set was never confirmed
 - [ ] Replay protection: conditional update of `totp_last_step` that must change exactly one row
 - [ ] Limits: 5 wrong codes delete the session; 10 attempts per IP and 20 wrong codes per user in 15 minutes over both TOTP endpoints (`429`)
-- [ ] `POST /auth/recovery-codes` (stage `RECOVERY_CODES`): new set of 8 codes (Crockford Base32 `xxxxx-xxxxx`, Argon2id each) with a `batch_id`, replacing the previous set; `no-store`
+- [ ] `POST /auth/recovery-codes` (stage `RECOVERY_CODES`): new set of 8 codes (Crockford Base32 `xxxxx-xxxxx`, Argon2id each) with a `batch_id`, replacing the previous set, plus the salon name and login email for the file; `no-store`
 - [ ] `POST /auth/recovery-codes/confirm` (stage `RECOVERY_CODES`): only the current `batch_id` (`409 STALE_BATCH` otherwise) → `FULL`
 - [ ] Bootstrap with `BOOTSTRAP_ADMIN_TOTP_SECRET`: admin with active TOTP, `must_change_password = false`, `recovery_codes_waived_at` set; a warning in the log when such an admin is created (never the secret)
 - [ ] Saving salon settings rejects a public contact email equal to the admin's login email (`400` on `email`)
@@ -43,7 +43,7 @@ Design: [ADR-0004](../adr/0004-login-stages-and-totp.md), spec §2.2, §2.3, §9
 ### UI
 
 - [ ] `/admin/login`: password, then "code from the app" when the stage is `TOTP_VERIFY`
-- [ ] `/admin/setup`: step 1 new password (twice), step 2 QR + manual key + code, step 3 recovery codes (copy, download `.txt`, "I saved them", "Get a new set" after a reload), "Log out" on every step; admin UI kit, admin language, 360 px
+- [ ] `/admin/setup`: step 1 new password (twice), step 2 QR + manual key + code, step 3 recovery codes (copy, download `.txt` with salon name, login email and date, an "I saved the codes" checkbox before finishing, "Get a new set" after a reload), "Log out" on every step; admin UI kit, admin language, 360 px
 - [ ] One stage → screen table on the server (`lib/session.ts`) and in the client; `429` keeps the step and shows the limit message
 
 ### Dev, demo, E2E
