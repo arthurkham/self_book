@@ -80,17 +80,27 @@ check_ports() {
   fi
 }
 
-# At most 3 minutes in total; every request gives up after 5 s, so a server that accepts the
-# connection but never answers cannot stall the loop.
+# Seconds left until $1 (a SECONDS value), capped at $2; 0 when the deadline has passed.
+time_left() {
+  local left=$(($1 - SECONDS))
+  ((left < 0)) && left=0
+  ((left > $2)) && left=$2
+  echo "$left"
+}
+
+# A hard limit of 3 minutes in total: every request and pause is capped by the time left (and a
+# request by 5 s), so a server that accepts the connection but never answers cannot stretch it.
 wait_ready() {
   say "Waiting for the demo to be ready…"
-  local deadline=$((SECONDS + 180))
-  while ((SECONDS < deadline)); do
-    if curl -fsS --max-time 5 "$URL/api/health/live" >/dev/null 2>&1 &&
-      curl -fsS --max-time 5 -o /dev/null "$URL/" 2>/dev/null; then
+  local deadline=$((SECONDS + 180)) t
+  while t=$(time_left "$deadline" 5) && ((t > 0)); do
+    if curl -fsS --max-time "$t" "$URL/api/health/live" >/dev/null 2>&1 &&
+      t=$(time_left "$deadline" 5) && ((t > 0)) &&
+      curl -fsS --max-time "$t" -o /dev/null "$URL/" 2>/dev/null; then
       return 0
     fi
-    sleep 2
+    t=$(time_left "$deadline" 2)
+    ((t > 0)) && sleep "$t"
   done
   say "The demo did not become ready in 3 minutes. Service status:" >&2
   "${COMPOSE[@]}" ps >&2
