@@ -139,7 +139,8 @@ pnpm test                # all tests (Docker must be running)
 ```
 
 GitHub Actions (`.github/workflows/ci.yml`) runs the same checks, the integration tests and the
-E2E suite on every push and pull request.
+E2E suite on every pull request and on every push to `dev` and `main`. A push to a work branch
+(`feature/`, `fix/`, `task/`) is checked once its pull request is open.
 
 Integration tests (`*.int.test.ts`) start a throwaway PostgreSQL with Testcontainers.
 To use an already running PostgreSQL server instead (e.g. a CI service container), set

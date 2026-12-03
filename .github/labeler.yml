@@ -1,0 +1,13 @@
+# Pull request labels from the branch name (CLAUDE.md §1, rule 5). The labels group the
+# auto-generated release notes (.github/release.yml).
+feature:
+  - head-branch: ['^feature/']
+fix:
+  - head-branch: ['^fix/', '^hotfix/']
+task:
+  - head-branch: ['^task/']
+# Only the release pull request dev → main.
+release:
+  - all:
+      - head-branch: ['^dev$']
+      - base-branch: ['^main$']
