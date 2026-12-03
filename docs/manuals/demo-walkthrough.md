@@ -6,7 +6,8 @@ Setup and commands: README, [Run the demo](../../README.md#run-the-demo).
 ## Before the showing
 
 - [ ] `./scripts/demo.sh` — the demo is running; `./scripts/demo.sh reset` — fresh data with dates relative to today.
-- [ ] Browser tabs: the landing <http://localhost:8080>, the admin <http://localhost:8080/admin> (signed in as `demo@studio-anna.example` / `demo-password-2026`), Mailpit <http://localhost:8025>.
+- [ ] Once per phone: `./scripts/demo.sh totp --qr` and scan the QR with an authenticator app (privately — the QR holds the secret).
+- [ ] Browser tabs: the landing <http://localhost:8080>, the admin login <http://localhost:8080/admin> (not signed in yet: the login is part of the showing), Mailpit <http://localhost:8025>.
 - [ ] A second browser window (or a private one) with the device toolbar on (iPhone SE) for the guest's phone view.
 - [ ] Notifications and other apps closed; the laptop does not need the internet.
 
@@ -32,6 +33,7 @@ The demo salon is **Studio Urody Anna** in Kraków: 9 services in three categori
 
 ## 4. The admin calendar
 
+0. Log in as `demo@studio-anna.example` / `demo-password-2026`, then the 6-digit code from the phone. Point out: two-factor login is mandatory for the salon's admin; on the first login of a real installation the admin sets a new password, adds the authenticator and saves recovery codes.
 1. The orange badge "new bookings" → open the guest's booking: the calendar jumps to the day and opens the card.
 2. Day / week / month views, the status colours and legend; the "Szkolenie" block and the "Przerwa" break; cancelled visits behind "show cancelled".
 3. Open a past visit: statuses Completed / No-show; a future visit: Move, Cancel.
@@ -58,7 +60,7 @@ The demo salon is **Studio Urody Anna** in Kraków: 9 services in three categori
 ## Closing points
 
 - What was shown is the working product for one master or one salon; more masters, a client portal and reminders are planned in the next releases.
-- **Part of the production deployment after the contract (not in this demo yet):** the salon's own server and domain with HTTPS, daily encrypted backups, monitoring with alerts, two-factor login for the admin, and the GDPR tools (export and anonymization of a client). The salon owns its data.
+- **Part of the production deployment after the contract (not in this demo yet):** the salon's own server and domain with HTTPS, daily encrypted backups, monitoring with alerts, password reset and account recovery, and the GDPR tools (export and anonymization of a client). The salon owns its data.
 - Questions to ask: how bookings are taken today, how many masters, which services, the website/domain they have.
 
 ## After the showing

@@ -9,4 +9,5 @@
 **Status:** ready-for-agent
 
 - [ ] The nine manuals from spec §21 in `docs/manuals/`
+- [ ] Admin guide "First login and two-factor login": the wizard, authenticator apps, keeping the recovery codes, what to do after losing the phone (tickets 17–19)
 - [ ] Each manual describes the implemented behaviour, not plans

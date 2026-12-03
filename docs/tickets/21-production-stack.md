@@ -10,6 +10,7 @@
 
 - [ ] Production images (multi-stage builds) and production Compose file: only the HTTPS proxy is published; database credentials are required (no dev defaults); `COOKIE_SECURE` on (review of 2026-12-03, ticket 15b)
 - [ ] Caddy with automatic TLS on the client domain, per-path CSP (strict for `/admin`, relaxed for the landing), maintenance page with 503 + `Retry-After` (spec §1, §19)
-- [ ] Secrets injected from Infisical at runtime; no production secrets on disk (spec §14)
+- [ ] Secrets injected from Infisical at runtime; no production secrets on disk (spec §14), including `ENCRYPTION_KEYS`
+- [ ] `APP_PROFILE=production`; `BOOTSTRAP_ADMIN_TOTP_SECRET` is never set (the API refuses it outside `local` / `demo` / `e2e`), so the first admin goes through the first-login wizard (ticket 17)
 - [ ] Sentry in API and Next.js: EU region, `sendDefaultPii: false`, no-op without DSN (spec §16)
 - [ ] Docker `json-file` log rotation; logs checked for absence of PII
