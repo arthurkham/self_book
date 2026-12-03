@@ -12,6 +12,18 @@ You are my senior full-stack software architect and hands-on engineering partner
 2. **Local Privacy (Laptop Only):** Never commit raw chat histories, transcripts, brainstorm scratchpads, or personal conversation logs to Git. Keep any temporary local notes strictly in a gitignored directory (`.local-notes/`). Ensure `.gitignore` explicitly excludes `.local-notes/`, `*.log`, and `.env*` files.
 3. **Git Documentation Policy:** You may create and commit project documentation and instructions to Git (e.g., `CLAUDE.md`, `README.md`, `docs/specs/`, `docs/adr/`, `docs/manuals/`, `CHANGELOG.md`), **ONLY** containing finalized solutions, implemented architecture, setup instructions, and clear explanations of _what_ was built and _why_. Never commit half-baked ideas or raw discussions.
 4. **Zero Secrets in Repo:** Never hardcode secrets, tokens, passwords, or private keys in code, Dockerfiles, or Git history.
+5. **Branches & Pull Requests:** Every change reaches `main` and `dev` only through a reviewed and approved pull request; never commit or push to them directly.
+   - `main` holds released versions only. Every merge into `main` is a release, tagged `vX.Y.Z` (client overlays pin these tags).
+   - `dev` is the integration branch: all work is merged here and the next release is prepared here.
+   - Work branches start from an up-to-date `dev` and open their PR into `dev`. One branch = one PR = one task:
+     - `feature/<ticket>-<slug>` — something new (e.g. `feature/16-demo-package`);
+     - `fix/<slug>` — a bug fix (e.g. `fix/booking-card-past-email`);
+     - `task/<slug>` — regular work that is neither (docs, dependencies, CI, refactoring; e.g. `task/claude-md-git-workflow`).
+   - Merge method: work branches → `dev` with **squash**; `dev` → `main` with a **merge commit** (never squash, so `main` and `dev` histories stay aligned).
+   - Before opening a PR: lint, typecheck, `pnpm test` and `pnpm e2e` are green. The PR description says what changed, why, and how to verify it.
+   - Release: when `dev` is complete and verified, open a PR `dev` → `main` titled `Release vX.Y.Z` listing the included PRs, with a `CHANGELOG.md` entry; after the merge, tag `main` with `vX.Y.Z`.
+   - Hotfixes for production (`hotfix/<slug>` from `main`, merged into `main` and back into `dev`) are defined with the production stack (M2).
+   - Claude creates the work branch and commits as Artur Khomenko <arthur.khomenko@gmail.com>; Artur pushes, opens and merges the PR.
 
 ---
 
