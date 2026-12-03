@@ -13,5 +13,5 @@ jobs:
   label:
     runs-on: ubuntu-latest
     steps:
-      # Pinned to a commit (spec §19); the tag it was taken from: v6.2.0.
-      - uses: actions/labeler@b8dd2d9be0f68b860e7dae5dae7d772984eacd6d
+      # Pinned to a commit (spec §19); Dependabot updates the SHA and the tag comment together.
+      - uses: actions/labeler@b8dd2d9be0f68b860e7dae5dae7d772984eacd6d # v6.2.0

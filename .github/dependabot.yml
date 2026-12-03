@@ -1,0 +1,18 @@
+# Weekly update PRs for the pinned GitHub Actions (CLAUDE.md §1 rule 5, spec §19): into `dev`,
+# one grouped PR, labelled `task` for the release notes. Keep the `# vX.Y.Z` comment on the same
+# line as the SHA so Dependabot updates both.
+# npm packages: Dependabot alerts and Dependabot security updates cannot read pnpm 12's
+# two-document lockfile, so advisories are reported by `pnpm audit` in CI instead (full report on
+# every run, high or critical fails the build). Version updates for npm would be supported but
+# are not configured; packages are updated by hand (`pnpm update`).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: weekly
+    labels: [task]
+    groups:
+      github-actions:
+        patterns: ['*']

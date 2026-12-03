@@ -171,11 +171,13 @@ pnpm typecheck
 pnpm test:unit           # no Docker needed
 pnpm test:int            # integration tests only (Docker must be running)
 pnpm test                # all tests (Docker must be running)
+pnpm audit --audit-level=high   # dependency advisories; CI fails on high or critical
 ```
 
 GitHub Actions (`.github/workflows/ci.yml`) runs the same checks, the integration tests and the
 E2E suite on every pull request and on every push to `dev` and `main`. A push to a work branch
-(`feature/`, `fix/`, `task/`) is checked once its pull request is open.
+(`feature/`, `fix/`, `task/`) is checked once its pull request is open. Actions are pinned to
+commit SHAs; Dependabot opens a weekly PR into `dev` when they have updates.
 
 Integration tests (`*.int.test.ts`) start a throwaway PostgreSQL with Testcontainers.
 To use an already running PostgreSQL server instead (e.g. a CI service container), set
