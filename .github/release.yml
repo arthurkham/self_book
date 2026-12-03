@@ -1,0 +1,14 @@
+# Categories of the auto-generated release notes (`gh release create vX.Y.Z --generate-notes`):
+# every pull request merged into `dev` since the previous tag, grouped by its label.
+changelog:
+  exclude:
+    labels: [release]
+  categories:
+    - title: Features
+      labels: [feature]
+    - title: Fixes
+      labels: [fix]
+    - title: Tasks
+      labels: [task]
+    - title: Other
+      labels: ['*']

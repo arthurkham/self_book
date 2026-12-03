@@ -1,0 +1,20 @@
+# Laptop demo (ticket 16): layered on compose.yaml + compose.stack.yaml under its own project
+# name (`selfbook-demo`), so its database volume never mixes with the dev one.
+# Use `./scripts/demo.sh`, which passes `--env-file .env.demo`.
+
+services:
+  # One-shot: fills the demo database (`./scripts/demo.sh` runs it when the database is empty,
+  # `./scripts/demo.sh reset` with `--reset`). Not started by `up`.
+  seed-demo:
+    image: selfbook-api:local
+    profiles: [seed]
+    command: ['node', 'dist/db/seed-demo.js']
+    environment:
+      # The seed script refuses NODE_ENV=production (a safety net for real servers); this one-shot
+      # process only ever runs against the demo database.
+      NODE_ENV: development
+      DATABASE_URL: postgres://${POSTGRES_USER:-selfbook}:${POSTGRES_PASSWORD:-selfbook-dev}@postgres:5432/${POSTGRES_DB:-selfbook}
+      APP_ORIGIN: http://localhost:8080
+      BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
+    restart: 'no'

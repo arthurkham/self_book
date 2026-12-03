@@ -21,13 +21,24 @@ async function pickFirstFreeDay(page: Page): Promise<void> {
 }
 
 test.describe('guest booking', { tag: '@booking' }, () => {
+  /** Unacknowledged bookings before the guest books: 0 on the E2E stack, more on the demo. */
+  let newBefore = 0;
+
   test.beforeAll(async () => {
-    // Fresh database: the default schedule (Mon–Fri 09:00–18:00) plus one service.
+    // Runs on an empty database (E2E stack) and on the seeded demo (`./scripts/demo.sh e2e`):
+    // a salon profile is set only when missing, and one own service is added.
     const api = await adminApi();
-    const salon = await api.put('/api/admin/salon-settings', {
-      data: { name: 'Studio E2E', phone: '+48500600700' },
-    });
-    expect(salon.status()).toBe(200);
+    const current = (await (await api.get('/api/admin/salon-settings')).json()) as {
+      name?: string;
+    };
+    if (!current.name) {
+      const salon = await api.put('/api/admin/salon-settings', {
+        data: { name: 'Studio E2E', phone: '+48500600700' },
+      });
+      expect(salon.status()).toBe(200);
+    }
+    const badge = await api.get('/api/admin/bookings/unacknowledged');
+    newBefore = ((await badge.json()) as { count: number }).count;
     const service = await api.post('/api/admin/services', {
       data: {
         name: { pl: SERVICE, en: SERVICE },
@@ -77,7 +88,7 @@ test.describe('guest booking', { tag: '@booking' }, () => {
     const admin = await adminContext.newPage();
     await loginAsAdmin(admin);
 
-    const badge = admin.getByRole('button', { name: 'Nowe rezerwacje: 1' });
+    const badge = admin.getByRole('button', { name: `Nowe rezerwacje: ${newBefore + 1}` });
     await expect(badge).toBeVisible();
     await badge.click();
     await admin.getByRole('link', { name: new RegExp(GUEST.name) }).click();
@@ -93,7 +104,9 @@ test.describe('guest booking', { tag: '@booking' }, () => {
     await card.getByRole('button', { name: 'Zamknij' }).click();
     await expect(admin.locator('[data-view]').getByText(new RegExp(GUEST.name))).toBeVisible();
     // Opening the card marked the booking as seen.
-    await expect(admin.getByRole('button', { name: 'Nowe rezerwacje: 0' })).toBeVisible();
+    await expect(
+      admin.getByRole('button', { name: `Nowe rezerwacje: ${newBefore}` }),
+    ).toBeVisible();
     await adminContext.close();
   });
 });

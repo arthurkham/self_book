@@ -2,7 +2,7 @@
 
 **Milestone:** M2 — production (starts after the contract is signed)
 
-**What to build:** Every push is checked automatically; a release is deployed with one command and rolls back by itself if the new version is unhealthy.
+**What to build:** Every pull request and every push to `dev` / `main` is checked automatically; a release is deployed with one command and rolls back by itself if the new version is unhealthy.
 
 **Blocked by:** 21 (Production stack)
 

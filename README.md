@@ -19,7 +19,42 @@ infra/caddy         Caddyfile (single-origin routing)
 infra/docker        Dockerfiles
 compose.yaml        Local infrastructure: PostgreSQL, Mailpit, Caddy
 compose.stack.yaml  Full stack in containers (layered on compose.yaml)
+compose.demo.yaml   Laptop demo (layered on both, project selfbook-demo)
+scripts             demo.sh (laptop demo), e2e.sh (E2E stack)
 ```
+
+## Run the demo
+
+The whole app in Docker with a realistic demo salon, for showing the product on a laptop.
+Only **Docker Desktop** (running) is needed: no Node, no pnpm.
+
+```bash
+./scripts/demo.sh            # build (first run: a few minutes), start, fill an empty database
+./scripts/demo.sh reset      # fresh demo data: dates relative to today (do it before each showing)
+./scripts/demo.sh down       # stop; the demo data is kept
+./scripts/demo.sh down -v    # stop and delete the demo data
+```
+
+Developers can use the shortcuts `pnpm demo`, `pnpm demo:reset` and `pnpm demo:down`.
+
+| URL                           | What                                                            |
+| ----------------------------- | --------------------------------------------------------------- |
+| <http://localhost:8080>       | Salon landing page and guest booking                            |
+| <http://localhost:8080/admin> | Admin panel: `demo@studio-anna.example` / `demo-password-2026`  |
+| <http://localhost:8025>       | Mailpit: every email the demo sends (nothing leaves the laptop) |
+
+- The demo runs as its own Compose project `selfbook-demo` with its own database volume:
+  `reset` and `down -v` never touch the development database.
+- Configuration comes from `.env.demo` (gitignored), created on the first run from
+  [`.env.demo.example`](.env.demo.example). Demo-only values, never production secrets.
+- Starting again keeps the data, including bookings made during a showing; `reset` restores the
+  original demo data (the admin account is kept).
+- It uses the same ports as the dev stack (8080, 8025, 1025, 5432), so only one of them can run.
+  If a port is taken, the script names it and the command that stops its owner.
+- **Mobile layout:** open the admin or the landing in Chrome, press `F12` (`⌥⌘I` on a Mac),
+  turn on the device toolbar (`⇧⌘M` / `Ctrl+Shift+M`) and pick a phone, e.g. iPhone SE, then
+  reload. Daily admin screens are designed for 360 px.
+- Walkthrough for a showing: [`docs/manuals/demo-walkthrough.md`](docs/manuals/demo-walkthrough.md).
 
 ## Prerequisites
 
@@ -139,7 +174,8 @@ pnpm test                # all tests (Docker must be running)
 ```
 
 GitHub Actions (`.github/workflows/ci.yml`) runs the same checks, the integration tests and the
-E2E suite on every push and pull request.
+E2E suite on every pull request and on every push to `dev` and `main`. A push to a work branch
+(`feature/`, `fix/`, `task/`) is checked once its pull request is open.
 
 Integration tests (`*.int.test.ts`) start a throwaway PostgreSQL with Testcontainers.
 To use an already running PostgreSQL server instead (e.g. a CI service container), set
@@ -163,3 +199,6 @@ On failure, traces and screenshots are in `e2e/test-results/`; open a trace with
 To run the tests against another running stack, set `E2E_BASE_URL` (and `E2E_ADMIN_EMAIL` /
 `E2E_ADMIN_PASSWORD`) and call `pnpm --filter @selfbook/e2e e2e`. (The package has no `test`
 script on purpose, so `pnpm test` never needs the E2E stack.)
+
+Against the running demo (seeded data): `./scripts/demo.sh e2e` (or `pnpm demo:e2e`). The tests add
+their own service and booking, so run `./scripts/demo.sh reset` afterwards.

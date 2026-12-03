@@ -1,5 +1,6 @@
 {
   "name": "selfbook",
+  "version": "0.1.0",
   "private": true,
   "packageManager": "pnpm@12.23.0",
   "engines": {
@@ -22,7 +23,11 @@
     "infra:down": "docker compose down",
     "stack:up": "docker compose -f compose.yaml -f compose.stack.yaml up -d --build",
     "stack:down": "docker compose -f compose.yaml -f compose.stack.yaml down",
-    "e2e": "bash scripts/e2e.sh"
+    "e2e": "bash scripts/e2e.sh",
+    "demo": "bash scripts/demo.sh",
+    "demo:reset": "bash scripts/demo.sh reset",
+    "demo:down": "bash scripts/demo.sh down",
+    "demo:e2e": "bash scripts/demo.sh e2e"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
