@@ -25,15 +25,20 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       # pnpm version from `packageManager` in package.json
-      - uses: pnpm/action-setup@9bbca1e9dc2902adb87e8780fe5c98796985a62d # v6.1.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # Known moderate advisories in dev-only tools (no fixed upstream yet) are tolerated; anything
-      # high or critical fails the build (spec §19).
-      - run: pnpm audit --audit-level=high
+      # Full report of every advisory (any severity, production and dev dependencies) in the log;
+      # GitHub's dependency graph cannot read pnpm 12's lockfile, so this is where they show up.
+      - name: Dependency audit (full report)
+        run: pnpm audit || true
+      # Known moderate advisories in dev-only tools (no fixed upstream yet, ticket 22) are
+      # tolerated; anything high or critical fails the build (spec §19).
+      - name: Dependency audit (fail on high)
+        run: pnpm audit --audit-level=high
       - run: pnpm format:check
       - run: pnpm lint
       - run: pnpm typecheck
@@ -45,7 +50,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-      - uses: pnpm/action-setup@9bbca1e9dc2902adb87e8780fe5c98796985a62d # v6.1.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version-file: .nvmrc
@@ -60,7 +65,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-      - uses: pnpm/action-setup@9bbca1e9dc2902adb87e8780fe5c98796985a62d # v6.1.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version-file: .nvmrc

@@ -1,6 +1,10 @@
 # Weekly update PRs for the pinned GitHub Actions (CLAUDE.md §1 rule 5, spec §19): into `dev`,
-# one grouped PR, labelled `task` for the release notes. npm packages are updated by hand
-# (`pnpm update`); security alerts for them come from Dependabot alerts in the repository settings.
+# one grouped PR, labelled `task` for the release notes. Keep the `# vX.Y.Z` comment on the same
+# line as the SHA so Dependabot updates both.
+# npm packages are not covered: GitHub's dependency graph cannot read pnpm 12's lockfile, so
+# neither Dependabot updates nor Dependabot alerts see them. Advisories for npm packages are
+# reported by `pnpm audit` in CI (full report on every run, high or critical fails the build);
+# packages are updated by hand (`pnpm update`).
 version: 2
 updates:
   - package-ecosystem: github-actions
