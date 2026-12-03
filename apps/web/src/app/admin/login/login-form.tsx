@@ -1,19 +1,19 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { ApiErrorSchema, AuthErrorCode, LoginRequestSchema } from '@selfbook/contracts';
-import { useRouter } from 'next/navigation';
+import { AuthErrorCode, LoginRequestSchema } from '@selfbook/contracts';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 
+import { useLoginStep } from '@/components/admin/auth/use-login-step';
 import { Button, Field, Input, Stack, Text } from '@/components/admin/ui';
 
 type FormError = 'invalidCredentials' | 'tooManyAttempts' | 'unexpected';
 
 export function LoginForm() {
   const t = useTranslations('admin.login');
-  const router = useRouter();
+  const { submit } = useLoginStep();
   const [formError, setFormError] = useState<FormError | null>(null);
   const {
     register,
@@ -23,25 +23,10 @@ export function LoginForm() {
 
   const onSubmit = handleSubmit(async (values) => {
     setFormError(null);
-    let res: Response;
-    try {
-      res = await fetch('/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(values),
-      });
-    } catch {
-      setFormError('unexpected');
-      return;
-    }
-    if (res.ok) {
-      router.replace('/admin');
-      router.refresh();
-      return;
-    }
-    const code = ApiErrorSchema.safeParse(await res.json().catch(() => null)).data?.error.code;
-    if (code === AuthErrorCode.InvalidCredentials) setFormError('invalidCredentials');
-    else if (res.status === 429) setFormError('tooManyAttempts');
+    const failure = await submit('/api/auth/login', values);
+    if (!failure) return;
+    if (failure.code === AuthErrorCode.InvalidCredentials) setFormError('invalidCredentials');
+    else if (failure.status === 429) setFormError('tooManyAttempts');
     else setFormError('unexpected');
   });
 

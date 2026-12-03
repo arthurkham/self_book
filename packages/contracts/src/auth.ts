@@ -88,6 +88,9 @@ export const AuthErrorCode = {
 /** `details` of `401 STAGE_REQUIRED`. */
 export const StageRequiredDetailsSchema = z.object({ stage: LoginStageSchema });
 
+/** Field error `message` when the salon's public email equals the login email (spec §9.3). */
+export const LOGIN_EMAIL_ERROR = 'LOGIN_EMAIL';
+
 /** Field error `message` keys of a rejected new password (`VALIDATION_ERROR` on `newPassword`). */
 export const PasswordProblemSchema = z.enum([
   'TOO_SHORT',

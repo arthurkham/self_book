@@ -10,7 +10,7 @@ import { Button, Dialog, Text } from '@/components/admin/ui';
 import { isCurrent, NAV_ITEMS } from './admin-nav';
 import { SalonBrand } from './salon-brand';
 import styles from './shell.module.scss';
-import { useLogout } from './use-logout';
+import { useLogout } from '../use-logout';
 
 /**
  * Phone navigation (ticket 15a): "☰" in the header opens a panel sliding in from the left with

@@ -3,8 +3,9 @@ import { getTranslations } from 'next-intl/server';
 import type { ReactNode } from 'react';
 
 import { applyAdminLocale } from '@/lib/locale';
+import { LOGIN_PATH, stagePath } from '@/lib/login-stage';
 import { getAdminSalon } from '@/lib/salon';
-import { getCurrentUser } from '@/lib/session';
+import { getSession } from '@/lib/session';
 
 import { AccountMenu } from './account-menu';
 import { AdminNav } from './admin-nav';
@@ -15,11 +16,12 @@ import styles from './shell.module.scss';
 
 export const dynamic = 'force-dynamic';
 
-/** Every admin page except login: requires a valid session (checked against the API). */
+/** Every admin page except login and setup: requires a `FULL` session (checked against the API). */
 export default async function AdminPanelLayout({ children }: { children: ReactNode }) {
   const locale = await applyAdminLocale();
-  const user = await getCurrentUser();
-  if (!user) redirect('/admin/login');
+  const session = await getSession();
+  if (!session) redirect(LOGIN_PATH);
+  if (session.stage !== 'FULL') redirect(stagePath(session.stage));
   const salon = await getAdminSalon();
   const t = await getTranslations('admin.shell');
   const salonName = salon.name || t('title');
@@ -27,12 +29,12 @@ export default async function AdminPanelLayout({ children }: { children: ReactNo
   return (
     <div className={styles.shell}>
       <header className={styles.header}>
-        <MobileMenu salonName={salonName} email={user.email} />
+        <MobileMenu salonName={salonName} email={session.email} />
         <SalonBrand name={salonName} />
         <div className={styles.headerActions}>
           <NewBookingsBadge locale={locale} timezone={salon.timezone} />
           <div className={styles.desktopOnly}>
-            <AccountMenu email={user.email} />
+            <AccountMenu email={session.email} />
           </div>
         </div>
       </header>

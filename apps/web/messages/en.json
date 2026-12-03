@@ -13,7 +13,8 @@
         "invalidCredentials": "Invalid email or password.",
         "tooManyAttempts": "Too many sign-in attempts. Try again in a few minutes.",
         "unexpected": "Something went wrong. Please try again."
-      }
+      },
+      "ended": "This sign-in has ended. Enter your email and password again."
     },
     "shell": {
       "title": "Admin",
@@ -101,7 +102,8 @@
         "nameRequired": "Enter the salon name.",
         "invalid": "Invalid value.",
         "unexpected": "Could not save. Please try again.",
-        "notificationEmail": "Enter a valid email address for notifications."
+        "notificationEmail": "Enter a valid email address for notifications.",
+        "loginEmail": "This is your sign-in email. Use a different public address."
       }
     },
     "sortable": {
@@ -517,6 +519,61 @@
       "title": "Page not found",
       "text": "This address does not exist or the entry was deleted.",
       "back": "Back to the calendar"
+    },
+    "totp": {
+      "title": "Two-factor code",
+      "code": "Code from the app",
+      "codeHint": "6 digits from your authenticator app.",
+      "codeFormat": "Enter the 6 digits.",
+      "submit": "Confirm",
+      "submitting": "Checking…",
+      "errors": {
+        "invalidCode": "Wrong or already used code. Wait for the next one and try again.",
+        "tooManyAttempts": "Too many attempts. Try again in a few minutes.",
+        "staleBatch": "These codes were replaced by a newer set. Generate the codes again.",
+        "unexpected": "Something went wrong. Please try again."
+      }
+    },
+    "setup": {
+      "progress": "Step {step} of {total}",
+      "password": {
+        "title": "Set a new password",
+        "newPassword": "New password",
+        "repeat": "Repeat the new password",
+        "hint": "At least {min} characters. A few unrelated words work well.",
+        "submit": "Save password",
+        "submitting": "Saving…",
+        "errors": {
+          "TOO_SHORT": "Use at least {min} characters.",
+          "TOO_LONG": "This password is too long.",
+          "CONTAINS_EMAIL": "The password cannot contain your email address.",
+          "COMMON": "This password is too common. Choose another one.",
+          "SAME_AS_CURRENT": "Choose a password different from the current one.",
+          "MISMATCH": "The passwords do not match.",
+          "invalid": "This password cannot be used."
+        }
+      },
+      "totp": {
+        "title": "Set up two-factor sign-in",
+        "loading": "Preparing the code…",
+        "scan": "Scan the QR code with an authenticator app (Google Authenticator, 1Password, …), then enter the code it shows.",
+        "qrAlt": "QR code for the authenticator app",
+        "manual": "Cannot scan? Add this key by hand:",
+        "retry": "Try again"
+      },
+      "recovery": {
+        "title": "Recovery codes",
+        "intro": "Each code replaces the app once if you lose your phone. Keep them in a safe place.",
+        "once": "The codes are shown only now. Generating a new set cancels the previous one.",
+        "listLabel": "Recovery codes",
+        "generate": "Generate codes",
+        "regenerate": "Get a new set",
+        "copy": "Copy",
+        "copied": "Copied.",
+        "copyFailed": "Could not copy. Download the file or write the codes down.",
+        "download": "Download .txt",
+        "confirm": "I saved the codes"
+      }
     }
   },
   "landing": {

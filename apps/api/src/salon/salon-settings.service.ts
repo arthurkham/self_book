@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
+  LOGIN_EMAIL_ERROR,
   type PublicSalon,
   PublicSalonSchema,
   type SalonSettings,
@@ -11,9 +12,6 @@ import { eq } from 'drizzle-orm';
 import { validationException } from '../common/validation';
 import { DB, type Database } from '../db/db.module';
 import { salonSettings, users } from '../db/schema';
-
-/** Field error message when the public email equals the admin's login email (spec §9.3). */
-export const LOGIN_EMAIL_ERROR = 'LOGIN_EMAIL';
 
 const ROW_ID = 1;
 

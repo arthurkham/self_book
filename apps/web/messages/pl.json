@@ -13,7 +13,8 @@
         "invalidCredentials": "Nieprawidłowy e-mail lub hasło.",
         "tooManyAttempts": "Zbyt wiele prób logowania. Spróbuj ponownie za kilka minut.",
         "unexpected": "Coś poszło nie tak. Spróbuj ponownie."
-      }
+      },
+      "ended": "To logowanie wygasło. Podaj ponownie e-mail i hasło."
     },
     "shell": {
       "title": "Panel",
@@ -101,7 +102,8 @@
         "nameRequired": "Podaj nazwę salonu.",
         "invalid": "Nieprawidłowa wartość.",
         "unexpected": "Nie udało się zapisać. Spróbuj ponownie.",
-        "notificationEmail": "Podaj poprawny adres e-mail do powiadomień."
+        "notificationEmail": "Podaj poprawny adres e-mail do powiadomień.",
+        "loginEmail": "To Twój e-mail do logowania. Podaj inny adres publiczny."
       }
     },
     "sortable": {
@@ -517,6 +519,61 @@
       "title": "Nie ma takiej strony",
       "text": "Ten adres nie istnieje albo wpis został usunięty.",
       "back": "Wróć do kalendarza"
+    },
+    "totp": {
+      "title": "Kod weryfikacyjny",
+      "code": "Kod z aplikacji",
+      "codeHint": "6 cyfr z aplikacji uwierzytelniającej.",
+      "codeFormat": "Wpisz 6 cyfr.",
+      "submit": "Potwierdź",
+      "submitting": "Sprawdzanie…",
+      "errors": {
+        "invalidCode": "Błędny lub już użyty kod. Poczekaj na następny i spróbuj ponownie.",
+        "tooManyAttempts": "Zbyt wiele prób. Spróbuj ponownie za kilka minut.",
+        "staleBatch": "Te kody zastąpił nowszy zestaw. Wygeneruj kody ponownie.",
+        "unexpected": "Coś poszło nie tak. Spróbuj ponownie."
+      }
+    },
+    "setup": {
+      "progress": "Krok {step} z {total}",
+      "password": {
+        "title": "Ustaw nowe hasło",
+        "newPassword": "Nowe hasło",
+        "repeat": "Powtórz nowe hasło",
+        "hint": "Co najmniej {min} znaków. Dobrze sprawdza się kilka niezwiązanych słów.",
+        "submit": "Zapisz hasło",
+        "submitting": "Zapisywanie…",
+        "errors": {
+          "TOO_SHORT": "Użyj co najmniej {min} znaków.",
+          "TOO_LONG": "To hasło jest zbyt długie.",
+          "CONTAINS_EMAIL": "Hasło nie może zawierać Twojego adresu e-mail.",
+          "COMMON": "To hasło jest zbyt popularne. Wybierz inne.",
+          "SAME_AS_CURRENT": "Wybierz hasło inne niż obecne.",
+          "MISMATCH": "Hasła nie są takie same.",
+          "invalid": "Tego hasła nie można użyć."
+        }
+      },
+      "totp": {
+        "title": "Włącz logowanie dwuetapowe",
+        "loading": "Przygotowywanie kodu…",
+        "scan": "Zeskanuj kod QR aplikacją uwierzytelniającą (Google Authenticator, 1Password itp.), a potem wpisz kod, który pokaże.",
+        "qrAlt": "Kod QR dla aplikacji uwierzytelniającej",
+        "manual": "Nie możesz zeskanować? Dodaj ten klucz ręcznie:",
+        "retry": "Spróbuj ponownie"
+      },
+      "recovery": {
+        "title": "Kody odzyskiwania",
+        "intro": "Każdy kod jeden raz zastąpi aplikację, gdy stracisz telefon. Przechowuj je w bezpiecznym miejscu.",
+        "once": "Kody widać tylko teraz. Nowy zestaw unieważnia poprzedni.",
+        "listLabel": "Kody odzyskiwania",
+        "generate": "Wygeneruj kody",
+        "regenerate": "Pobierz nowy zestaw",
+        "copy": "Kopiuj",
+        "copied": "Skopiowano.",
+        "copyFailed": "Nie udało się skopiować. Pobierz plik albo przepisz kody.",
+        "download": "Pobierz .txt",
+        "confirm": "Kody zapisane"
+      }
     }
   },
   "landing": {
