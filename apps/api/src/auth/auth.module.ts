@@ -2,32 +2,39 @@ import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerModule } from '@nestjs/throttler';
 
+import { FieldEncryption } from '../crypto/field-encryption';
+import { SalonModule } from '../salon/salon.module';
 import { AuthController } from './auth.controller';
 import { AuthGuard } from './auth.guard';
 import { AuthService } from './auth.service';
 import { BootstrapAdminService } from './bootstrap-admin.service';
+import { CLOCK, systemClock } from './clock';
 import { OriginGuard } from './origin.guard';
 import { PasswordService } from './password.service';
 import { SessionService } from './session.service';
 
 /**
- * Core/Auth (spec §2): SUPER_ADMIN bootstrap, password login, server-side sessions and
- * the global access guards. Guard order: Origin check first, then session + permission.
+ * Core/Auth (spec §2): SUPER_ADMIN bootstrap, login with its stages (password change, TOTP,
+ * recovery codes; ADR-0004), server-side sessions and the global access guards.
+ * Guard order: Origin check first, then session + stage + permission.
  */
 @Module({
   imports: [
     // In-memory storage: single API instance (spec §8). Limits are set per route with @Throttle.
     ThrottlerModule.forRoot([{ name: 'default', ttl: 60_000, limit: 100 }]),
+    SalonModule,
   ],
   controllers: [AuthController],
   providers: [
     PasswordService,
     SessionService,
+    FieldEncryption,
+    { provide: CLOCK, useValue: systemClock },
     AuthService,
     BootstrapAdminService,
     { provide: APP_GUARD, useClass: OriginGuard },
     { provide: APP_GUARD, useClass: AuthGuard },
   ],
-  exports: [PasswordService, SessionService],
+  exports: [PasswordService, SessionService, FieldEncryption],
 })
 export class AuthModule {}

@@ -5,10 +5,12 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { PasswordService } from '../src/auth/password.service';
+import { SessionService } from '../src/auth/session.service';
 import { createTestApp, TEST_ORIGIN } from './support/app';
+import { loginCookie, TEST_ADMIN_ENV } from './support/auth';
 import { migrateTestDatabase, startTestDatabase, type TestDatabase } from './support/database';
 
-const ADMIN = { email: 'owner@example.com', password: 'correct horse battery staple' };
+const ADMIN = { email: TEST_ADMIN_ENV.BOOTSTRAP_ADMIN_EMAIL };
 
 const PROFILE = {
   name: 'Studio Anna',
@@ -38,26 +40,12 @@ describe('salon settings', () => {
       .set('Cookie', cookie)
       .send(body);
 
-  async function loginCookie(email: string, password: string): Promise<string> {
-    const res = await http()
-      .post('/api/auth/login')
-      .set('Origin', TEST_ORIGIN)
-      .send({ email, password });
-    expect(res.status).toBe(200);
-    const sid = ([] as string[])
-      .concat(res.headers['set-cookie'] ?? [])
-      .find((c) => c.startsWith('sid='));
-    return sid!.split(';')[0]!;
-  }
-
   beforeAll(async () => {
     db = await startTestDatabase();
     await migrateTestDatabase(db.url);
     pool = new Pool({ connectionString: db.url });
-    app = await createTestApp(db.url, {
-      env: { BOOTSTRAP_ADMIN_EMAIL: ADMIN.email, BOOTSTRAP_ADMIN_PASSWORD: ADMIN.password },
-    });
-    adminCookie = await loginCookie(ADMIN.email, ADMIN.password);
+    app = await createTestApp(db.url, { env: TEST_ADMIN_ENV });
+    adminCookie = await loginCookie(app);
   });
 
   afterAll(async () => {
@@ -136,11 +124,56 @@ describe('salon settings', () => {
     expect((await put(PROFILE, 'sid=' + 'A'.repeat(43))).status).toBe(401);
 
     const hash = await app.get(PasswordService).hash('staff-password-123');
-    await pool.query(`INSERT INTO users (email, password_hash) VALUES ('staff@example.com', $1)`, [
-      hash,
-    ]);
-    const staff = await loginCookie('staff@example.com', 'staff-password-123');
+    const { rows } = await pool.query(
+      `INSERT INTO users (email, password_hash) VALUES ('staff@example.com', $1) RETURNING id`,
+      [hash],
+    );
+    // A FULL session of a user without the permission (login stages: auth tests).
+    const { token } = await app.get(SessionService).create(rows[0].id, {}, 'FULL');
+    const staff = `sid=${token}`;
     expect((await http().get('/api/admin/salon-settings').set('Cookie', staff)).status).toBe(403);
     expect((await put(PROFILE, staff)).status).toBe(403);
+  });
+});
+
+describe('salon settings: public email (ticket 17)', () => {
+  let db: TestDatabase;
+  let app: INestApplication;
+  let cookie: string;
+
+  beforeAll(async () => {
+    db = await startTestDatabase();
+    await migrateTestDatabase(db.url);
+    app = await createTestApp(db.url, { env: TEST_ADMIN_ENV });
+    cookie = await loginCookie(app);
+  });
+
+  afterAll(async () => {
+    await app?.close();
+    await db?.stop();
+  });
+
+  const save = (email: string, notificationEmail = '') =>
+    request(app.getHttpServer())
+      .put('/api/admin/salon-settings')
+      .set('Origin', TEST_ORIGIN)
+      .set('Cookie', cookie)
+      .send({
+        ...PROFILE,
+        email,
+        notifications: { separateEmail: notificationEmail !== '', email: notificationEmail },
+      });
+
+  it('refuses the login email as the public contact email', async () => {
+    const res = await save('OWNER@Example.com');
+    expect(res.status).toBe(400);
+    expect(ApiErrorSchema.parse(res.body).error).toMatchObject({
+      code: 'VALIDATION_ERROR',
+      fields: [{ path: 'email', message: 'LOGIN_EMAIL' }],
+    });
+  });
+
+  it('allows the login email as the separate notification address', async () => {
+    expect((await save('hello@studio-anna.pl', ADMIN.email)).status).toBe(200);
   });
 });

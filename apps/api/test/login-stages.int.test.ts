@@ -1,0 +1,343 @@
+import type { INestApplication } from '@nestjs/common';
+import {
+  ApiErrorSchema,
+  MeResponseSchema,
+  RecoveryCodesResponseSchema,
+  StageResponseSchema,
+  TotpSetupStartResponseSchema,
+} from '@selfbook/contracts';
+import { Pool } from 'pg';
+import request from 'supertest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+
+import { PasswordService } from '../src/auth/password.service';
+import { SessionService } from '../src/auth/session.service';
+import { totpCode } from '../src/auth/totp';
+import { createTestApp, TEST_ORIGIN, testClock } from './support/app';
+import { nextTotpCode, sessionCookieOf } from './support/auth';
+import { migrateTestDatabase, startTestDatabase, type TestDatabase } from './support/database';
+
+// As in production: no pre-set TOTP secret, so the admin goes through the first-login wizard.
+const ADMIN = { email: 'owner@example.com', password: 'bootstrap-password-123' };
+const NEW_PASSWORD = 'a much longer passphrase for the salon';
+
+describe('login stages (ticket 17)', () => {
+  let db: TestDatabase;
+  let pool: Pool;
+  let app: INestApplication;
+  let ip = 0;
+
+  const http = () => request(app.getHttpServer());
+  /** A new client IP per call (trusted X-Forwarded-For): per-IP limits stay out of the way. */
+  const nextIp = () => `198.51.100.${++ip}`;
+  const login = (password = ADMIN.password, from = nextIp()) =>
+    http()
+      .post('/api/auth/login')
+      .set('Origin', TEST_ORIGIN)
+      .set('X-Forwarded-For', from)
+      .send({ email: ADMIN.email, password });
+  const post = (path: string, cookie: string, body: object = {}, from = nextIp()) =>
+    http()
+      .post(`/api/auth${path}`)
+      .set('Origin', TEST_ORIGIN)
+      .set('Cookie', cookie)
+      .set('X-Forwarded-For', from)
+      .send(body);
+  const me = (cookie: string) => http().get('/api/auth/me').set('Cookie', cookie);
+  const stageOf = (res: request.Response) => StageResponseSchema.parse(res.body).stage;
+  const errorOf = (res: request.Response) => ApiErrorSchema.parse(res.body).error;
+  const secretOf = (uri: string) => new URL(uri).searchParams.get('secret')!;
+
+  /** Password → new password; returns the cookie (stage `TOTP_SETUP`). */
+  async function passwordChanged(): Promise<string> {
+    const cookie = sessionCookieOf(await login());
+    expect(stageOf(await post('/password', cookie, { newPassword: NEW_PASSWORD }))).toBe(
+      'TOTP_SETUP',
+    );
+    return cookie;
+  }
+
+  /** … → TOTP enabled; returns the cookie (stage `RECOVERY_CODES`) and the secret. */
+  async function totpEnabled(): Promise<{ cookie: string; secret: string }> {
+    const cookie = await passwordChanged();
+    const start = await post('/totp/setup/start', cookie);
+    const secret = secretOf(TotpSetupStartResponseSchema.parse(start.body).otpauthUri);
+    const res = await post('/totp/setup', cookie, { code: nextTotpCode(app, secret) });
+    expect(stageOf(res)).toBe('RECOVERY_CODES');
+    return { cookie, secret };
+  }
+
+  beforeAll(async () => {
+    db = await startTestDatabase();
+    await migrateTestDatabase(db.url);
+    pool = new Pool({ connectionString: db.url });
+  });
+
+  afterAll(async () => {
+    await pool?.end();
+    await db?.stop();
+  });
+
+  // A fresh app per test (in-memory limits) and a fresh, unconfigured admin.
+  beforeEach(async () => {
+    app = await createTestApp(db.url, {
+      env: { BOOTSTRAP_ADMIN_EMAIL: ADMIN.email, BOOTSTRAP_ADMIN_PASSWORD: ADMIN.password },
+    });
+    const hash = await app.get(PasswordService).hash(ADMIN.password);
+    await pool.query(
+      `UPDATE users SET password_hash = $1, must_change_password = true, totp_secret_enc = NULL,
+              totp_enabled_at = NULL, totp_last_step = NULL,
+              recovery_codes_confirmed_batch_id = NULL, recovery_codes_waived_at = NULL`,
+      [hash],
+    );
+  });
+
+  afterEach(async () => {
+    await app?.close();
+    await pool.query('DELETE FROM sessions; DELETE FROM recovery_codes;');
+  });
+
+  it('walks the first login: new password → authenticator → recovery codes → FULL', async () => {
+    const res = await login();
+    expect(stageOf(res)).toBe('PASSWORD_CHANGE');
+    const cookie = sessionCookieOf(res);
+    expect(MeResponseSchema.parse((await me(cookie)).body)).toEqual({ stage: 'PASSWORD_CHANGE' });
+    // Nothing else is reachable before the login is finished.
+    const panel = await http().get('/api/admin/salon-settings').set('Cookie', cookie);
+    expect(panel.status).toBe(401);
+    expect(errorOf(panel)).toMatchObject({
+      code: 'STAGE_REQUIRED',
+      details: { stage: 'PASSWORD_CHANGE' },
+    });
+    expect(errorOf(await post('/totp/setup/start', cookie)).code).toBe('STAGE_REQUIRED');
+
+    expect(stageOf(await post('/password', cookie, { newPassword: NEW_PASSWORD }))).toBe(
+      'TOTP_SETUP',
+    );
+    const start = await post('/totp/setup/start', cookie);
+    expect(start.headers['cache-control']).toBe('no-store');
+    const uri = TotpSetupStartResponseSchema.parse(start.body).otpauthUri;
+    expect(uri).toMatch(/^otpauth:\/\/totp\/selfbook:owner%40example\.com\?/);
+    expect(new URL(uri).searchParams.get('issuer')).toBe('selfbook');
+    const secret = secretOf(uri);
+    expect(secret).toMatch(/^[A-Z2-7]{32}$/);
+
+    const code = nextTotpCode(app, secret);
+    expect(stageOf(await post('/totp/setup', cookie, { code }))).toBe('RECOVERY_CODES');
+    const user = await pool.query(
+      'SELECT must_change_password, totp_secret_enc, totp_last_step FROM users',
+    );
+    expect(user.rows[0].must_change_password).toBe(false);
+    expect(user.rows[0].totp_secret_enc).toMatch(/^v1:/);
+    expect(user.rows[0].totp_secret_enc).not.toContain(secret);
+    expect(Number(user.rows[0].totp_last_step)).toBe(Math.floor(testClock(app).now() / 30_000));
+    const draft = await pool.query('SELECT totp_pending_secret_enc FROM sessions');
+    expect(draft.rows[0].totp_pending_secret_enc).toBeNull();
+
+    const issued = await post('/recovery-codes', cookie);
+    expect(issued.headers['cache-control']).toBe('no-store');
+    const { batchId, codes } = RecoveryCodesResponseSchema.parse(issued.body);
+    expect(new Set(codes).size).toBe(8);
+    const stored = await pool.query('SELECT code_hash FROM recovery_codes');
+    expect(stored.rows).toHaveLength(8);
+    for (const row of stored.rows) expect(row.code_hash).toMatch(/^\$argon2id\$/);
+
+    const done = await post('/recovery-codes/confirm', cookie, { batchId });
+    expect(stageOf(done)).toBe('FULL');
+    const full = sessionCookieOf(done);
+    expect(full).not.toBe(cookie);
+    expect((await me(cookie)).status).toBe(401);
+    expect(MeResponseSchema.parse((await me(full)).body)).toEqual({
+      stage: 'FULL',
+      email: ADMIN.email,
+    });
+    const sessions = await pool.query('SELECT stage, expires_at - created_at AS ttl FROM sessions');
+    expect(sessions.rows).toEqual([{ stage: 'FULL', ttl: expect.objectContaining({ days: 30 }) }]);
+
+    // The next login asks for the code only.
+    const again = await login(NEW_PASSWORD);
+    expect(stageOf(again)).toBe('TOTP_VERIFY');
+    const verified = await post('/totp/verify', sessionCookieOf(again), {
+      code: nextTotpCode(app, secret),
+    });
+    expect(stageOf(verified)).toBe('FULL');
+  });
+
+  it('rejects a weak new password with the reason on the field', async () => {
+    const cookie = sessionCookieOf(await login());
+    for (const [newPassword, reason] of [
+      ['short', 'TOO_SHORT'],
+      ['x'.repeat(257), 'TOO_LONG'],
+      ['OWNER@example.com', 'CONTAINS_EMAIL'],
+      ['qwerty123456', 'COMMON'],
+      [ADMIN.password, 'SAME_AS_CURRENT'],
+    ]) {
+      const res = await post('/password', cookie, { newPassword });
+      expect(res.status).toBe(400);
+      expect(errorOf(res)).toMatchObject({
+        code: 'VALIDATION_ERROR',
+        fields: [{ path: 'newPassword', message: reason }],
+      });
+    }
+    expect(MeResponseSchema.parse((await me(cookie)).body).stage).toBe('PASSWORD_CHANGE');
+  });
+
+  it('revokes the other sessions of the user on a password change', async () => {
+    const { rows } = await pool.query('SELECT id FROM users');
+    const other = await app.get(SessionService).create(rows[0].id, {}, 'FULL');
+    await passwordChanged();
+    expect((await me(`sid=${other.token}`)).status).toBe(401);
+    expect((await pool.query('SELECT count(*)::int AS n FROM sessions')).rows[0].n).toBe(1);
+  });
+
+  it('returns the same draft secret on every call of a session, also in parallel', async () => {
+    await pool.query(
+      `INSERT INTO salon_settings (id, data) VALUES (1, '{"name": "Studio Anna"}')
+       ON CONFLICT (id) DO UPDATE SET data = excluded.data`,
+    );
+    const cookie = await passwordChanged();
+    const parallel = await Promise.all([1, 2, 3].map(() => post('/totp/setup/start', cookie)));
+    const uris = parallel.map((r) => TotpSetupStartResponseSchema.parse(r.body).otpauthUri);
+    uris.push(
+      TotpSetupStartResponseSchema.parse((await post('/totp/setup/start', cookie)).body).otpauthUri,
+    );
+    expect(new Set(uris).size).toBe(1);
+    expect(uris[0]).toMatch(/^otpauth:\/\/totp\/Studio%20Anna:/);
+    const draft = await pool.query('SELECT totp_pending_secret_enc FROM sessions');
+    expect(draft.rows[0].totp_pending_secret_enc).toMatch(/^v1:/);
+    await pool.query('DELETE FROM salon_settings');
+  });
+
+  it('continues an interrupted wizard from the user, with a new draft and a code check', async () => {
+    const first = await passwordChanged();
+    const firstUri = TotpSetupStartResponseSchema.parse(
+      (await post('/totp/setup/start', first)).body,
+    ).otpauthUri;
+
+    // Login again before the TOTP was confirmed: setup again, with another secret.
+    const second = sessionCookieOf(await login(NEW_PASSWORD));
+    expect(MeResponseSchema.parse((await me(second)).body).stage).toBe('TOTP_SETUP');
+    const secondUri = TotpSetupStartResponseSchema.parse(
+      (await post('/totp/setup/start', second)).body,
+    ).otpauthUri;
+    expect(secondUri).not.toBe(firstUri);
+    const secret = secretOf(secondUri);
+    await post('/totp/setup', second, { code: nextTotpCode(app, secret) });
+
+    // TOTP on, recovery codes never confirmed: the code first, then the codes.
+    const third = await login(NEW_PASSWORD);
+    expect(stageOf(third)).toBe('TOTP_VERIFY');
+    const cookie = sessionCookieOf(third);
+    expect(errorOf(await post('/recovery-codes', cookie)).code).toBe('STAGE_REQUIRED');
+    const verified = await post('/totp/verify', cookie, { code: nextTotpCode(app, secret) });
+    expect(stageOf(verified)).toBe('RECOVERY_CODES');
+    // Same session, no new cookie until the login is FULL.
+    expect(verified.headers['set-cookie']).toBeUndefined();
+  });
+
+  it('accepts a code once: the code of the setup step cannot log in again', async () => {
+    const { cookie, secret } = await totpEnabled();
+    const used = totpCode(secret, testClock(app).now());
+    const { batchId } = RecoveryCodesResponseSchema.parse(
+      (await post('/recovery-codes', cookie)).body,
+    );
+    await post('/recovery-codes/confirm', cookie, { batchId });
+
+    const res = await login(NEW_PASSWORD);
+    const replay = await post('/totp/verify', sessionCookieOf(res), { code: used });
+    expect(replay.status).toBe(401);
+    expect(errorOf(replay).code).toBe('INVALID_CODE');
+  });
+
+  it('closes the session after the 5th wrong code and clears the cookie', async () => {
+    const { secret } = await totpEnabled();
+    const cookie = sessionCookieOf(await login(NEW_PASSWORD));
+    const wrong = totpCode(secret, testClock(app).now() + 10 * 60_000);
+    for (let i = 1; i <= 4; i++) {
+      const res = await post('/totp/verify', cookie, { code: wrong });
+      expect(errorOf(res).code).toBe('INVALID_CODE');
+    }
+    const attempts = await pool.query(
+      `SELECT failed_attempts FROM sessions WHERE stage = 'TOTP_VERIFY'`,
+    );
+    expect(attempts.rows[0].failed_attempts).toBe(4);
+    const fifth = await post('/totp/verify', cookie, { code: wrong });
+    expect(fifth.status).toBe(401);
+    expect(errorOf(fifth).code).toBe('UNAUTHENTICATED');
+    expect(([] as string[]).concat(fifth.headers['set-cookie'] ?? []).join()).toMatch(/sid=;/);
+    expect((await me(cookie)).status).toBe(401);
+  });
+
+  it('confirms only the current set of recovery codes', async () => {
+    const { cookie } = await totpEnabled();
+    const a = RecoveryCodesResponseSchema.parse((await post('/recovery-codes', cookie)).body);
+    const b = RecoveryCodesResponseSchema.parse((await post('/recovery-codes', cookie)).body);
+    const stale = await post('/recovery-codes/confirm', cookie, { batchId: a.batchId });
+    expect(stale.status).toBe(409);
+    expect(errorOf(stale).code).toBe('STALE_BATCH');
+    const batches = await pool.query('SELECT DISTINCT batch_id FROM recovery_codes');
+    expect(batches.rows).toEqual([{ batch_id: b.batchId }]);
+    expect(stageOf(await post('/recovery-codes/confirm', cookie, { batchId: b.batchId }))).toBe(
+      'FULL',
+    );
+  });
+
+  it('finishes a login once when the last step is sent twice in parallel', async () => {
+    const { cookie } = await totpEnabled();
+    const { batchId } = RecoveryCodesResponseSchema.parse(
+      (await post('/recovery-codes', cookie)).body,
+    );
+    const results = await Promise.all(
+      [1, 2].map(() => post('/recovery-codes/confirm', cookie, { batchId })),
+    );
+    expect(results.map((r) => r.status).sort()).toEqual([200, 401]);
+    const full = await pool.query(`SELECT count(*)::int AS n FROM sessions WHERE stage = 'FULL'`);
+    expect(full.rows[0].n).toBe(1);
+  });
+
+  it('limits TOTP attempts per IP (10 in 15 min over both endpoints)', async () => {
+    const { secret } = await totpEnabled();
+    const wrong = totpCode(secret, testClock(app).now() + 10 * 60_000);
+    const from = '203.0.113.50';
+    // Wrong codes over three sessions (4 + 4 + 2), all from one IP.
+    for (const n of [4, 4, 2]) {
+      const cookie = sessionCookieOf(await login(NEW_PASSWORD));
+      for (let i = 0; i < n; i++) {
+        expect((await post('/totp/verify', cookie, { code: wrong }, from)).status).toBe(401);
+      }
+    }
+    const cookie = sessionCookieOf(await login(NEW_PASSWORD));
+    const blocked = await post('/totp/verify', cookie, { code: nextTotpCode(app, secret) }, from);
+    expect(blocked.status).toBe(429);
+    // Another IP is not blocked.
+    expect(stageOf(await post('/totp/verify', cookie, { code: nextTotpCode(app, secret) }))).toBe(
+      'RECOVERY_CODES',
+    );
+  });
+
+  it('limits wrong codes per user (20 in 15 min over all sessions and IPs)', async () => {
+    const { secret } = await totpEnabled();
+    const wrong = totpCode(secret, testClock(app).now() + 10 * 60_000);
+    for (let s = 0; s < 5; s++) {
+      const cookie = sessionCookieOf(await login(NEW_PASSWORD));
+      for (let i = 0; i < 4; i++) {
+        expect((await post('/totp/verify', cookie, { code: wrong })).status).toBe(401);
+      }
+    }
+    const cookie = sessionCookieOf(await login(NEW_PASSWORD));
+    const blocked = await post('/totp/verify', cookie, { code: nextTotpCode(app, secret) });
+    expect(blocked.status).toBe(429);
+  });
+
+  it('deletes expired unfinished sessions of the user at the next login', async () => {
+    const cookie = await passwordChanged();
+    await post('/totp/setup/start', cookie);
+    await pool.query(
+      `UPDATE sessions SET created_at = now() - interval '20 minutes',
+              expires_at = now() - interval '5 minutes'`,
+    );
+    await login(NEW_PASSWORD);
+    const rows = await pool.query('SELECT totp_pending_secret_enc FROM sessions');
+    expect(rows.rows).toEqual([{ totp_pending_secret_enc: null }]);
+  });
+});

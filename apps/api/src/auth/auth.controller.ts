@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   HttpCode,
   HttpStatus,
   Inject,
@@ -11,14 +12,26 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
-import { LoginRequestSchema, MeResponseSchema } from '@selfbook/contracts';
-import type { LoginRequest, MeResponse } from '@selfbook/contracts';
+import {
+  type LoginRequest,
+  LoginRequestSchema,
+  type MeResponse,
+  type PasswordChangeRequest,
+  PasswordChangeRequestSchema,
+  type RecoveryCodesConfirmRequest,
+  RecoveryCodesConfirmRequestSchema,
+  type RecoveryCodesResponse,
+  type StageResponse,
+  type TotpCodeRequest,
+  TotpCodeRequestSchema,
+  type TotpSetupStartResponse,
+} from '@selfbook/contracts';
 import type { Request, Response } from 'express';
 
 import { ENV, type Env } from '../config/env';
-import { AuthenticatedOnly, Public } from './access.decorators';
+import { AllowStage, Public } from './access.decorators';
 import { type AuthContext, CurrentAuth } from './auth-context';
-import { AuthService } from './auth.service';
+import { AuthService, SessionClosedException, type StepResult } from './auth.service';
 import { clearSessionCookie, setSessionCookie } from './session-cookie';
 import { SessionService } from './session.service';
 import { readSessionToken } from './session-token';
@@ -26,6 +39,10 @@ import { readSessionToken } from './session-token';
 /** Login attempts per client IP (spec §6 hardening). */
 export const LOGIN_RATE_LIMIT = { limit: 10, ttl: 15 * 60_000 } as const;
 
+/**
+ * Login and its stages (spec §2.2–2.3, ADR-0004). Each step answers `{ stage }`; when the login
+ * finishes, the cookie is replaced with the new `FULL` session after its transaction committed.
+ */
 @Controller('auth')
 export class AuthController {
   constructor(
@@ -43,17 +60,17 @@ export class AuthController {
     @Body({ schema: LoginRequestSchema }) body: LoginRequest,
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
-  ): Promise<MeResponse> {
+  ): Promise<StageResponse> {
     // Logging in again replaces the current session (new id on every login).
     const previous = readSessionToken(req.headers.cookie);
     if (previous) await this.sessions.revokeToken(previous);
 
-    const { session, user } = await this.auth.login(body, {
+    const { stage, session } = await this.auth.login(body, {
       userAgent: req.headers['user-agent'],
       ip: req.ip,
     });
     setSessionCookie(res, this.env, session.token, session.expiresAt);
-    return MeResponseSchema.parse({ user });
+    return { stage };
   }
 
   /** Idempotent: always clears the cookie, deletes the session if there is one. */
@@ -66,16 +83,94 @@ export class AuthController {
     clearSessionCookie(res, this.env);
   }
 
+  /** The session's stage in any stage; the login email only once it is `FULL`. */
   @Get('me')
-  @AuthenticatedOnly()
+  @AllowStage('PASSWORD_CHANGE', 'TOTP_SETUP', 'RECOVERY_CODES', 'TOTP_VERIFY', 'FULL')
+  @Header('Cache-Control', 'no-store')
   me(@CurrentAuth() auth: AuthContext): MeResponse {
-    return MeResponseSchema.parse({
-      user: {
-        id: auth.userId,
-        email: auth.email,
-        isSuperAdmin: auth.isSuperAdmin,
-        mustChangePassword: auth.mustChangePassword,
-      },
-    });
+    return auth.stage === 'FULL' ? { stage: 'FULL', email: auth.email } : { stage: auth.stage };
   }
+
+  @Post('password')
+  @AllowStage('PASSWORD_CHANGE')
+  @HttpCode(HttpStatus.OK)
+  async changePassword(
+    @Body({ schema: PasswordChangeRequestSchema }) body: PasswordChangeRequest,
+    @CurrentAuth() auth: AuthContext,
+  ): Promise<StageResponse> {
+    return { stage: (await this.auth.changePassword(auth, body.newPassword)).stage };
+  }
+
+  /** POST, not GET: it may create the draft secret (no creation on a prefetch). */
+  @Post('totp/setup/start')
+  @AllowStage('TOTP_SETUP')
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store')
+  startTotpSetup(@CurrentAuth() auth: AuthContext): Promise<TotpSetupStartResponse> {
+    return this.auth.startTotpSetup(auth);
+  }
+
+  @Post('totp/setup')
+  @AllowStage('TOTP_SETUP')
+  @HttpCode(HttpStatus.OK)
+  confirmTotpSetup(
+    @Body({ schema: TotpCodeRequestSchema }) body: TotpCodeRequest,
+    @CurrentAuth() auth: AuthContext,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<StageResponse> {
+    return this.step(res, () => this.auth.confirmTotpSetup(auth, body.code, clientIp(req)));
+  }
+
+  @Post('totp/verify')
+  @AllowStage('TOTP_VERIFY')
+  @HttpCode(HttpStatus.OK)
+  verifyTotp(
+    @Body({ schema: TotpCodeRequestSchema }) body: TotpCodeRequest,
+    @CurrentAuth() auth: AuthContext,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<StageResponse> {
+    return this.step(res, () => this.auth.verifyTotp(auth, body.code, clientIp(req)));
+  }
+
+  @Post('recovery-codes')
+  @AllowStage('RECOVERY_CODES')
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store')
+  issueRecoveryCodes(@CurrentAuth() auth: AuthContext): Promise<RecoveryCodesResponse> {
+    return this.auth.issueRecoveryCodes(auth);
+  }
+
+  @Post('recovery-codes/confirm')
+  @AllowStage('RECOVERY_CODES')
+  @HttpCode(HttpStatus.OK)
+  confirmRecoveryCodes(
+    @Body({ schema: RecoveryCodesConfirmRequestSchema }) body: RecoveryCodesConfirmRequest,
+    @CurrentAuth() auth: AuthContext,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<StageResponse> {
+    return this.step(res, () => this.auth.confirmRecoveryCodes(auth, body.batchId));
+  }
+
+  /**
+   * Runs a step; a finished login replaces the cookie (the transaction has committed by now),
+   * a session closed after too many wrong codes clears it.
+   */
+  private async step(res: Response, run: () => Promise<StepResult>): Promise<StageResponse> {
+    try {
+      const result = await run();
+      if (result.session) {
+        setSessionCookie(res, this.env, result.session.token, result.session.expiresAt);
+      }
+      return { stage: result.stage };
+    } catch (err) {
+      if (err instanceof SessionClosedException) clearSessionCookie(res, this.env);
+      throw err;
+    }
+  }
+}
+
+function clientIp(req: Request): string {
+  return req.ip ?? 'unknown';
 }

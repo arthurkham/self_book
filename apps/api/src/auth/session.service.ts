@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, eq, lt } from 'drizzle-orm';
+import type { LoginStage } from '@selfbook/contracts';
+import { and, eq, lt, lte, ne } from 'drizzle-orm';
 
 import { DB, type Database } from '../db/db.module';
 import { sessions, users } from '../db/schema';
@@ -12,6 +13,8 @@ const DAY = 24 * 60 * MINUTE;
 /** Session lifetimes (spec §2.3). */
 export const SESSION_IDLE_TIMEOUT_MS = 7 * DAY;
 export const SESSION_ABSOLUTE_TIMEOUT_MS = 30 * DAY;
+/** A session that is not `FULL` lives this long after the password check (ADR-0004). */
+export const UNFINISHED_SESSION_MS = 15 * MINUTE;
 /** `last_used_at` is written at most this often, to keep reads cheap. */
 export const SESSION_TOUCH_INTERVAL_MS = MINUTE;
 
@@ -22,19 +25,33 @@ export interface IssuedSession {
   expiresAt: Date;
 }
 
+export interface SessionMeta {
+  userAgent?: string | null | undefined;
+  ip?: string | null | undefined;
+}
+
+/** A database handle or an open transaction. */
+type Db = Pick<Database, 'insert' | 'delete' | 'update' | 'select'>;
+
 @Injectable()
 export class SessionService {
   constructor(@Inject(DB) private readonly db: Database) {}
 
-  /** Creates a session and returns the raw token for the cookie. The token itself is never stored. */
+  /**
+   * Creates a session in `stage` and returns the raw token for the cookie; only its hash is
+   * stored. `FULL` lives 30 days (7 idle), any other stage 15 minutes.
+   */
   async create(
     userId: string,
-    meta: { userAgent?: string | undefined; ip?: string | undefined },
+    meta: SessionMeta,
+    stage: LoginStage,
+    db: Db = this.db,
   ): Promise<IssuedSession> {
     const token = generateSessionToken();
     const now = new Date();
-    const expiresAt = new Date(now.getTime() + SESSION_ABSOLUTE_TIMEOUT_MS);
-    await this.db.insert(sessions).values({
+    const lifetime = stage === 'FULL' ? SESSION_ABSOLUTE_TIMEOUT_MS : UNFINISHED_SESSION_MS;
+    const expiresAt = new Date(now.getTime() + lifetime);
+    await db.insert(sessions).values({
       idHash: hashSessionToken(token),
       userId,
       userAgent: meta.userAgent?.slice(0, USER_AGENT_MAX) ?? null,
@@ -42,13 +59,14 @@ export class SessionService {
       createdAt: now,
       lastUsedAt: now,
       expiresAt,
+      stage,
     });
     return { token, expiresAt };
   }
 
   /**
-   * Resolves a token to its user. Expired sessions (idle or absolute) are deleted and
-   * treated as absent. Refreshes `last_used_at` at most once per minute.
+   * Resolves a token to its user and stage. Expired sessions (idle or absolute) are deleted
+   * and treated as absent. Refreshes `last_used_at` at most once per minute.
    */
   async resolve(token: string, now: Date = new Date()): Promise<AuthContext | null> {
     const idHash = hashSessionToken(token);
@@ -57,9 +75,9 @@ export class SessionService {
         userId: users.id,
         email: users.email,
         isSuperAdmin: users.isSuperAdmin,
-        mustChangePassword: users.mustChangePassword,
         lastUsedAt: sessions.lastUsedAt,
         expiresAt: sessions.expiresAt,
+        stage: sessions.stage,
       })
       .from(sessions)
       .innerJoin(users, eq(users.id, sessions.userId))
@@ -84,9 +102,41 @@ export class SessionService {
       userId: row.userId,
       email: row.email,
       isSuperAdmin: row.isSuperAdmin,
-      mustChangePassword: row.mustChangePassword,
+      stage: row.stage,
       sessionIdHash: idHash,
     };
+  }
+
+  /**
+   * Finishes a login: deletes the unfinished session and creates a `FULL` one (new token) in the
+   * caller's transaction. Returns null when the unfinished session is gone (finished or revoked
+   * in parallel), so it can never be finished twice. Set the cookie only after the commit.
+   */
+  async promote(tx: Db, idHash: string, userId: string): Promise<IssuedSession | null> {
+    const [old] = await tx
+      .delete(sessions)
+      .where(
+        and(eq(sessions.idHash, idHash), eq(sessions.userId, userId), ne(sessions.stage, 'FULL')),
+      )
+      .returning({ userAgent: sessions.userAgent, ip: sessions.ip });
+    if (!old) return null;
+    return this.create(userId, { userAgent: old.userAgent, ip: old.ip }, 'FULL', tx);
+  }
+
+  /** Deletes the user's unfinished sessions that already expired (their draft TOTP secrets too). */
+  async deleteExpiredUnfinished(userId: string, now: Date = new Date()): Promise<void> {
+    await this.db
+      .delete(sessions)
+      .where(
+        and(eq(sessions.userId, userId), ne(sessions.stage, 'FULL'), lte(sessions.expiresAt, now)),
+      );
+  }
+
+  /** Revokes every session of the user except `keepIdHash` (spec §2.3: password change). */
+  async revokeOthers(tx: Db, userId: string, keepIdHash: string): Promise<void> {
+    await tx
+      .delete(sessions)
+      .where(and(eq(sessions.userId, userId), ne(sessions.idHash, keepIdHash)));
   }
 
   /** Revocation = delete the row (spec §2.3). Idempotent. */

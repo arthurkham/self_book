@@ -27,6 +27,16 @@ export class PasswordService {
   }
 
   /**
+   * Checks a password typed at login or as the "current" one (spec §2.2): new passwords are
+   * stored NFC-normalized; a hash made before normalization existed still matches the raw input.
+   */
+  async verifyTyped(passwordHash: string, password: string): Promise<boolean> {
+    const nfc = password.normalize('NFC');
+    if (await this.verify(passwordHash, nfc)) return true;
+    return nfc !== password && this.verify(passwordHash, password);
+  }
+
+  /**
    * Burns the same time as a real check when the user does not exist,
    * so response timing does not reveal which emails are registered.
    */

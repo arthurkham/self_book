@@ -8,6 +8,7 @@ import { PasswordService } from '../../auth/password.service';
 import { newPublicId } from '../../booking/booking.service';
 import { addDays, localToday, localToEpoch } from '../../booking/slots';
 import type { Env } from '../../config/env';
+import { FieldEncryption } from '../../crypto/field-encryption';
 import { weekdayOf } from '../../schedule/working-hours';
 import type { Database } from '../db.module';
 import * as schema from '../schema';
@@ -74,7 +75,7 @@ export async function runSeedDemo(
   const db = drizzle(pool, { schema });
   try {
     // The admin and master profile come from BOOTSTRAP_ADMIN_* exactly as on API start.
-    await new BootstrapAdminService(env, db, new PasswordService()).run();
+    await new BootstrapAdminService(env, db, new PasswordService(), new FieldEncryption(env)).run();
     const [master] = await db
       .select({ id: masterProfiles.id, userId: masterProfiles.userId })
       .from(masterProfiles)
