@@ -1,20 +1,24 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { RECOVERY_CODE_PATTERN, RecoveryCodeRequestSchema } from '@selfbook/contracts';
+import { RECOVERY_CODE_INPUT_MAX, RECOVERY_CODE_PATTERN } from '@selfbook/contracts';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
+import { z } from 'zod';
 
 import { Button, Field, Input, Stack, Text } from '@/components/admin/ui';
 import type { StepError } from '@/lib/login-stage';
 
 import { useLoginStep } from './use-login-step';
 
-/** Typed codes are checked for their shape here too, so a typo costs no attempt. */
-const FormSchema = RecoveryCodeRequestSchema.refine((v) => RECOVERY_CODE_PATTERN.test(v.code), {
-  path: ['code'],
-});
+/**
+ * Typed codes are checked for their shape here too, so a typo costs no attempt (the API accepts
+ * any text and counts the wrong shape against the IP limit).
+ */
+const FormSchema = z
+  .object({ code: z.string().trim().max(RECOVERY_CODE_INPUT_MAX) })
+  .refine((v) => RECOVERY_CODE_PATTERN.test(v.code), { path: ['code'] });
 
 /**
  * A recovery code instead of the code from the app (ADR-0005). Each code works once; the login

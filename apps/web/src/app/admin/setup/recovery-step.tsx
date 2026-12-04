@@ -60,23 +60,27 @@ export function RecoveryStep({
     setPending(false);
   }
 
-  /** True when the set was confirmed (the page is leaving for the panel). */
-  async function confirm(batchId: string, saved = false): Promise<boolean> {
+  /** Null when the set was confirmed (the page is leaving for the panel), else what went wrong. */
+  async function confirm(batchId: string, saved = false): Promise<StepError | null> {
     setPending(true);
     setError(null);
     const failure = await submit('/api/auth/recovery-codes/confirm', { batchId, saved });
-    if (!failure) return true; // leaving for the panel: keep the buttons disabled
+    if (!failure) return null; // leaving for the panel: keep the buttons disabled
     const next = fail(failure);
     // The codes on screen no longer work: take them away.
     if (next === 'staleBatch') setSet(null);
     setError(next);
     setPending(false);
-    return false;
+    return next;
   }
 
-  /** The saved set; once refused (used up meanwhile), only a new set is offered. */
+  /**
+   * The saved set. Only when the server says it is stale (used up or replaced meanwhile) is just
+   * a new set offered: after a network error or a 5xx the action stays, because generating a set
+   * would void the codes the person has saved.
+   */
   async function confirmSaved(batchId: string) {
-    if (!(await confirm(batchId, true))) setStaleSaved(true);
+    if ((await confirm(batchId, true)) === 'staleBatch') setStaleSaved(true);
   }
 
   async function copy(text: string) {
