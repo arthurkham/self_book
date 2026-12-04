@@ -13,33 +13,43 @@ import { adminPassword, nextTotpCode, savePassword } from './totp';
 const NEW_PASSWORD = 'e2e-second-passphrase-789';
 
 // Changing the password in Settings › Security (ticket 18, ADR-0005): the current password is
-// checked again, the other devices are logged out, this one stays signed in, and the next login
-// needs the new password. Runs in the `password` project, after `recovery`: it replaces the
-// admin's password and revokes every other session. No trace or screenshot, the raw results stay
-// in `test-results-private/` (never uploaded) and a failed test leaves a blank page: the scenario
-// types passwords. The credentials file gets the new password only after a login with it worked.
+// checked again, the old session id stops working, this device carries on with a new one, and the
+// next login needs the new password. Runs in the `password` project, after `recovery`: it replaces
+// the admin's password and revokes every other session. No trace or screenshot, the raw results
+// stay in `test-results-private/` (never uploaded) and a failed test leaves a blank page: the
+// scenario types passwords. The credentials file gets the new password only after a login with it
+// worked.
+//
+// Logins are limited to 10 per IP in 15 minutes (`LOGIN_RATE_LIMIT`) and the whole suite comes
+// from one IP, so the scenario logs in as little as it can: once at the start and once with the
+// new password. The other browser takes over the first session's cookies instead of logging in.
+// That the old password is refused and that every other session is revoked are checked by the API
+// integration tests (`password-change.int.test.ts`).
 test.describe('password change in the settings', { tag: '@auth' }, () => {
   test.skip(!!DEMO_TOTP_SECRET, "would replace the demo admin's password");
-  // Three TOTP logins one after another: each wait for the next 30 s window (nextTotpCode) can
+  // Two TOTP logins one after another: each wait for the next 30 s window (nextTotpCode) can
   // take up to 30 s.
   test.setTimeout(120_000);
   test.use({ storageState: { cookies: [], origins: [] } });
   test.afterEach(async ({ page }, testInfo) => blankPageOnFailure(page, testInfo));
 
-  test('wrong and weak passwords are refused, a change logs the other device out', async ({
+  test('wrong and weak passwords are refused, a change ends the old session id', async ({
     page,
     browser,
   }) => {
     const oldPassword = adminPassword();
     await loginAsAdmin(page);
+    // A second browser with the same session cookie: it must lose access with the old id.
     const otherDevice = await browser.newContext({
       baseURL: BASE_URL,
       locale: 'pl-PL',
       timezoneId: 'Europe/Warsaw',
     });
     try {
+      await otherDevice.addCookies(await page.context().cookies());
       const other = await otherDevice.newPage();
-      await loginAsAdmin(other);
+      await other.goto('/admin/calendar');
+      await expect(other).toHaveURL(/\/admin\/calendar/);
 
       await page.goto('/admin/settings/security');
       await expect(page.getByRole('heading', { name: 'Hasło', exact: true })).toBeVisible();
@@ -69,17 +79,15 @@ test.describe('password change in the settings', { tag: '@auth' }, () => {
       await page.reload();
       await expect(page.getByRole('heading', { name: 'Hasło', exact: true })).toBeVisible();
 
-      // The other device lost its session.
+      // The old session id stopped working at once.
       await other.goto('/admin/calendar');
       await expect(other).toHaveURL(/\/admin\/login/);
     } finally {
       await otherDevice.close();
     }
 
-    // The old password is gone; the new one signs in (with a code of the same app).
+    // The new password signs in (with a code of the same app).
     await page.context().clearCookies();
-    await submitPassword(page, oldPassword);
-    await expect(page.getByText('Nieprawidłowy e-mail lub hasło.')).toBeVisible();
     await submitPassword(page, NEW_PASSWORD);
     await page.getByLabel('Kod z aplikacji').fill(await nextTotpCode());
     await page.getByRole('button', { name: 'Potwierdź' }).click();
