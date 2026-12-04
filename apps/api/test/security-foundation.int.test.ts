@@ -190,7 +190,7 @@ describe('security foundation (ticket 18)', () => {
       expect(alerts()).toHaveLength(1);
       expect(await events('auth.login_session.closed')).toHaveLength(2);
       expect((await events('auth.security_alert.sent')).map((r) => r.details)).toEqual([
-        { kind: 'LOGIN_SESSION_CLOSED' },
+        { kind: 'LOGIN_SESSION_CLOSED', recipient: 'LOGIN' },
       ]);
 
       // Counted from the last email sent.

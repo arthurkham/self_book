@@ -86,6 +86,14 @@ describe('second factor (ticket 18, PR 2)', () => {
     );
   const mailAbout = (subject: string) =>
     smtp.waitFor((m) => m.subject?.startsWith(subject) ?? false, 30_000);
+  /** Every address an email with this subject was accepted for (one message per recipient). */
+  const sentTo = (subject: string) =>
+    smtp.messages
+      .filter((m) => m.subject?.startsWith(subject))
+      .flatMap(addresses)
+      .sort();
+  const waitSentTo = (subject: string, expected: string[]) =>
+    vi.waitFor(() => expect(sentTo(subject)).toEqual([...expected].sort()), { timeout: 30_000 });
 
   /** Password only: the cookie of a session at `TOTP_VERIFY`. */
   async function passwordStep(from = nextIp()): Promise<string> {
@@ -147,10 +155,12 @@ describe('second factor (ticket 18, PR 2)', () => {
 
   /**
    * Sends the requests while another connection holds the lock of the user row, waits until all
-   * of them wait for it, and lets them go on.
+   * of them wait for it, runs `whileWaiting` (the time the requests spend in the queue), and
+   * lets them go on.
    */
   async function whileUserLocked(
     send: (() => PromiseLike<request.Response>)[],
+    whileWaiting?: () => Promise<unknown>,
   ): Promise<request.Response[]> {
     const client = await pool.connect();
     try {
@@ -167,6 +177,7 @@ describe('second factor (ticket 18, PR 2)', () => {
         },
         { timeout: 10_000 },
       );
+      await whileWaiting?.();
       await client.query('COMMIT');
       return await responses;
     } finally {
@@ -258,9 +269,26 @@ describe('second factor (ticket 18, PR 2)', () => {
         { login_method: 'RECOVERY_CODE', login_recovery_batch_id: batchId },
       ]);
 
-      const mail = await mailAbout(SUBJECTS.RECOVERY_CODE_LOGIN);
-      expect(addresses(mail).sort()).toEqual([SECURITY_CONTACT, TEST_ADMIN.email].sort());
+      await waitSentTo(SUBJECTS.RECOVERY_CODE_LOGIN, [SECURITY_CONTACT, TEST_ADMIN.email]);
     });
+
+    it('retries only the recipient SMTP refused: nobody gets the alert twice', async () => {
+      await seedCodes();
+      smtp.rejectAddress(SECURITY_CONTACT, 2);
+      expect(stageOf(await codeLogin('ABCDE-01234'))).toBe('FULL');
+
+      // The login address was served at once; the contact is retried until SMTP takes it.
+      await waitSentTo(SUBJECTS.RECOVERY_CODE_LOGIN, [SECURITY_CONTACT, TEST_ADMIN.email]);
+      expect(smtp.refused).toBe(2);
+      const sent = await events('auth.security_alert.sent');
+      expect(
+        sent.map((r) => r.details).sort((a, b) => a.recipient.localeCompare(b.recipient)),
+      ).toEqual([
+        { kind: 'RECOVERY_CODE_LOGIN', recipient: 'LOGIN' },
+        { kind: 'RECOVERY_CODE_LOGIN', recipient: 'SECURITY_CONTACT' },
+      ]);
+      expect(JSON.stringify(sent)).not.toContain(SECURITY_CONTACT);
+    }, 60_000);
 
     it('ignores case and the hyphen and reads O as 0, I and L as 1', async () => {
       await seedCodes();
@@ -314,7 +342,19 @@ describe('second factor (ticket 18, PR 2)', () => {
     it('refuses malformed input without counting it against the session', async () => {
       await seedCodes();
       const cookie = await passwordStep();
-      for (const code of ['123456', 'ABCDE-0123', 'ABCDE-01234-X', 'UUUUU-UUUUU', 'ABCDE-0123!']) {
+      const wrongShape = [
+        '123456',
+        'ABCDE-0123',
+        'ABCDE-01234-X',
+        'UUUUU-UUUUU',
+        'ABCDE-0123!',
+        '',
+        '   ',
+        'A'.repeat(65),
+        `ABCDE-01234${' '.repeat(60)}`, // a valid code padded past the limit
+        'A'.repeat(20_000),
+      ];
+      for (const code of wrongShape) {
         const res = await post('/recovery-codes/use', cookie, { code });
         expect(res.status).toBe(401);
         expect(errorOf(res).code).toBe('INVALID_CODE');
@@ -322,6 +362,23 @@ describe('second factor (ticket 18, PR 2)', () => {
       const failed = await pool.query('SELECT failed_attempts FROM sessions');
       expect(failed.rows).toEqual([{ failed_attempts: 0 }]);
       expect(stageOf(await post('/recovery-codes/use', cookie, { code: CODES[0]! }))).toBe('FULL');
+    });
+
+    it('counts every input of the wrong shape against the IP limit, empty and too long included', async () => {
+      await seedCodes();
+      const from = '198.51.100.78';
+      for (const code of ['', '   ', 'A'.repeat(65), 'A'.repeat(20_000), 'not a code']) {
+        const res = await post('/recovery-codes/use', await passwordStep(), { code }, from);
+        expect(res.status).toBe(401);
+        expect(errorOf(res).code).toBe('INVALID_CODE');
+      }
+      const limited = await post(
+        '/recovery-codes/use',
+        await passwordStep(),
+        { code: CODES[0]! },
+        from,
+      );
+      expect(limited.status).toBe(429);
     });
 
     it('allows five recovery attempts per IP, and TOTP from that IP keeps working', async () => {
@@ -387,6 +444,28 @@ describe('second factor (ticket 18, PR 2)', () => {
       expect(confirmed.details).toEqual({ revokedSessions: 1, saved: true, renewal: null });
     });
 
+    it('lets a session confirm only the set it was shown, never one it merely knows the id of', async () => {
+      const saved = await seedCodes({ confirmed: false });
+      const { cookie: codeCookie } = await codeLoginSession(CODES[2]!);
+
+      // Without "saved", the current set is not enough: this session never issued it.
+      const notShown = await post('/recovery-codes/confirm', codeCookie, { batchId: saved });
+      expect(notShown.status).toBe(409);
+      expect(errorOf(notShown).code).toBe('STALE_BATCH');
+
+      // Two sessions at the step: the set one of them issued cannot be confirmed by the other.
+      const totp = await passwordStep();
+      await post('/totp/verify', totp, { code: nextTotpCode(app) });
+      const issued = RecoveryCodesResponseSchema.parse((await post('/recovery-codes', totp)).body);
+      const stored = await pool.query('SELECT issued_recovery_batch_id AS id FROM sessions');
+      expect(stored.rows.map((r) => r.id).sort()).toEqual([issued.batchId, null].sort());
+      const other = await post('/recovery-codes/confirm', codeCookie, { batchId: issued.batchId });
+      expect(errorOf(other).code).toBe('STALE_BATCH');
+      expect(
+        stageOf(await post('/recovery-codes/confirm', totp, { batchId: issued.batchId })),
+      ).toBe('FULL');
+    });
+
     it('offers only a new set when the last code of an unconfirmed set was used', async () => {
       const batchId = await seedCodes({ confirmed: false, used: 7 });
       const { cookie } = await codeLoginSession(CODES[7]!);
@@ -428,8 +507,7 @@ describe('second factor (ticket 18, PR 2)', () => {
       expect(stageOf(done)).toBe('RECOVERY_CODES');
       expect((await me(other)).status).toBe(401);
       expect((await pool.query('SELECT count(*)::int AS n FROM recovery_codes')).rows[0].n).toBe(0);
-      const mail = await mailAbout(SUBJECTS.AUTHENTICATOR_REPLACED);
-      expect(addresses(mail).sort()).toEqual([SECURITY_CONTACT, TEST_ADMIN.email].sort());
+      await waitSentTo(SUBJECTS.AUTHENTICATOR_REPLACED, [SECURITY_CONTACT, TEST_ADMIN.email]);
       expect((await events('auth.totp.replaced'))[0].details).toEqual({
         revokedSessions: 1,
         alertQueued: true,
@@ -511,6 +589,24 @@ describe('second factor (ticket 18, PR 2)', () => {
       expect(await events('auth.totp.replaced')).toHaveLength(0);
     });
 
+    it('re-checks the age of the draft once the lock is held, not before waiting for it', async () => {
+      await seedCodes();
+      const cookie = sessionCookieOf(await codeLogin(CODES[0]!));
+      const secret = secretOf(
+        await post('/totp/replace/start', cookie, { currentPassword: TEST_ADMIN.password }),
+      );
+      // The draft is fresh when the request arrives and 16 minutes old when it gets the lock.
+      const [late] = await whileUserLocked(
+        [() => post('/totp/replace', cookie, { code: nextTotpCode(app, secret) })],
+        () =>
+          pool.query("UPDATE sessions SET totp_pending_started_at = now() - interval '16 minutes'"),
+      );
+      expect(late!.status).toBe(409);
+      expect(errorOf(late!).code).toBe('DRAFT_EXPIRED');
+      expect(await events('auth.totp.replaced')).toHaveLength(0);
+      expect(stageOf(await totpLogin())).toBe('FULL'); // the old authenticator still works
+    });
+
     it('returns to the codes step at the next login when the session is lost after activation', async () => {
       await seedCodes();
       const cookie = sessionCookieOf(await codeLogin(CODES[0]!));
@@ -575,6 +671,28 @@ describe('second factor (ticket 18, PR 2)', () => {
       expect((await codeLogin(CODES[4]!)).status).toBe(401);
       expect(stageOf(await codeLogin(codes[0]!))).toBe('FULL');
       expect(stageOf(await totpLogin())).toBe('FULL');
+    });
+
+    it('records a login when the codes step ends one, not when a session returns from the settings', async () => {
+      await seedCodes();
+      const cookie = sessionCookieOf(await totpLogin());
+      const logins = async () =>
+        (await events('auth.login.succeeded')).map((r) => r.details.fromStage);
+      expect(await logins()).toEqual(['TOTP_VERIFY']);
+
+      await post('/recovery-codes/reissue', cookie, { code: nextTotpCode(app) });
+      await saveNewSet(cookie);
+      expect(await logins()).toEqual(['TOTP_VERIFY']); // still logged in: no second login
+      expect(await events('auth.recovery_codes.confirmed')).toHaveLength(1);
+
+      // A real login that has to pass the codes step is recorded at its end.
+      await pool.query(
+        `UPDATE users SET recovery_codes_confirmed_batch_id = NULL, recovery_codes_waived_at = NULL`,
+      );
+      const login = await passwordStep();
+      await post('/totp/verify', login, { code: nextTotpCode(app) });
+      await saveNewSet(login);
+      expect(await logins()).toEqual(['TOTP_VERIFY', 'RECOVERY_CODES']);
     });
 
     it('confirms a set generated after the request even if the session that saw it is gone', async () => {

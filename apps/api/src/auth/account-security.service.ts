@@ -121,14 +121,16 @@ export class AccountSecurityService {
     attempt.right();
 
     return withUserLock(this.db, auth.userId, async (tx) => {
+      // The age is read here, with the locks held: the check before the transaction may be
+      // minutes older when this request waited for the user lock.
       const [session] = await tx
-        .select({ draft: sessions.totpPendingSecretEnc })
+        .select({ draft: sessions.totpPendingSecretEnc, fresh: draftIsFresh() })
         .from(sessions)
         .where(openFull(auth.sessionIdHash))
         .for('update');
       if (!session) throw unauthenticated();
       // Replaced by a newer start in the meantime: that draft is the one to confirm.
-      if (session.draft !== draft) throw draftExpired();
+      if (session.draft !== draft || !session.fresh) throw draftExpired();
 
       await tx
         .update(users)
@@ -315,9 +317,7 @@ export class AccountSecurityService {
     const [row] = await this.db
       .select({
         draft: sessions.totpPendingSecretEnc,
-        fresh: sql<boolean>`${sessions.totpPendingStartedAt} > now() - make_interval(secs => ${
-          TOTP_REPLACEMENT_DRAFT_MS / 1_000
-        })`,
+        fresh: draftIsFresh(),
       })
       .from(sessions)
       .where(openFull(auth.sessionIdHash))
@@ -335,4 +335,15 @@ export class AccountSecurityService {
       .for('update');
     if (rows.length !== 1) throw unauthenticated();
   }
+}
+
+/**
+ * True while the session's draft authenticator is younger than `TOTP_REPLACEMENT_DRAFT_MS`, by the
+ * wall clock at the moment the statement runs (not `now()`, which is the start of the
+ * transaction and can predate a wait for locks).
+ */
+function draftIsFresh() {
+  return sql<boolean>`${sessions.totpPendingStartedAt} > clock_timestamp() - make_interval(secs => ${
+    TOTP_REPLACEMENT_DRAFT_MS / 1_000
+  })`;
 }

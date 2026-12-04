@@ -1,5 +1,7 @@
 import { randomInt } from 'node:crypto';
 
+import { RECOVERY_CODE_INPUT_MAX } from '@selfbook/contracts';
+
 /** Crockford Base32: no I, L, O, U (ADR-0004). */
 const ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 export const RECOVERY_CODE_COUNT = 8;
@@ -21,6 +23,7 @@ export function generateRecoveryCodes(): string[] {
  * Crockford substitutions (I, L → 1; O → 0). Null when it cannot be a code.
  */
 export function normalizeRecoveryCode(input: string): string | null {
+  if (input.length > RECOVERY_CODE_INPUT_MAX) return null;
   const code = input.toUpperCase().replace(/[\s-]/g, '').replace(/[IL]/g, '1').replace(/O/g, '0');
   return code.length === CODE_CHARS && [...code].every((c) => ALPHABET.includes(c)) ? code : null;
 }

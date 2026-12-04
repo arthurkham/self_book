@@ -108,7 +108,7 @@ Decisions and their reasons: [ADR-0005](../adr/0005-account-recovery-audit-and-a
 | Unfinished login closed after 5 wrong codes (one email per 15 minutes max) | Login email                            |
 | Login email change requested or confirmed                                  | Previous login email                   |
 
-- A failing mail system never blocks the action. Alerts are retried for about a day; one that cannot be queued or delivered is logged with the audit event id. The 15-minute limit counts sent emails, also after a mail outage (best effort if the database fails right after a send). SMTP errors are never stored in the queue or logged as they are (they name the recipient).
+- A failing mail system never blocks the action. Alerts are sent as one message per recipient and retried for about a day (only the recipient that did not get it is retried); one that cannot be queued or delivered is logged with the audit event id. The 15-minute limit counts sent emails, also after a mail outage (best effort if the database fails right after a send). SMTP errors are never stored in the queue or logged as they are (they name the recipient).
 - `SECURITY_ALERT_EMAIL` is optional before production (ticket 21 requires it).
 - R2: audit viewer UI + business audit.
 

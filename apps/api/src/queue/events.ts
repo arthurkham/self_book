@@ -40,6 +40,9 @@ export type SecurityAlertKind =
   | 'RECOVERY_CODES_REISSUED';
 
 /** A security event the account owner must hear about (ADR-0005). Payload: `SecurityAlertEvent`. */
+/** Who an alert email goes to: the account's login address, or `SECURITY_ALERT_EMAIL`. */
+export type AlertRecipientRole = 'LOGIN' | 'SECURITY_CONTACT';
+
 export const SECURITY_ALERT = 'security.alert';
 
 export interface SecurityAlertEvent {

@@ -428,6 +428,11 @@ export class AuthService {
       await tx
         .insert(recoveryCodes)
         .values(hashes.map((codeHash) => ({ userId: auth.userId, batchId, codeHash })));
+      // The session now owns the set it is about to show: only it can confirm it as "just shown".
+      await tx
+        .update(sessions)
+        .set({ issuedRecoveryBatchId: batchId })
+        .where(openStep(auth.sessionIdHash, 'RECOVERY_CODES'));
       await this.audit.record(tx, {
         type: 'auth.recovery_codes.issued',
         userId: auth.userId,
@@ -455,11 +460,13 @@ export class AuthService {
   }
 
   /**
-   * Stage `RECOVERY_CODES`: confirms a set and finishes the login (ADR-0005). The set must be the
-   * current one and, while a renewal is owed, newer than the renewal. A set just shown is
-   * confirmed by its `batchId`; with `saved`, the set the session was opened with, while it has an
-   * unused code. Other sessions of the user that wait for this step are revoked: they could
-   * replace the set.
+   * Stage `RECOVERY_CODES`: confirms a set and finishes the step (ADR-0005). The set must be the
+   * current one and, while a renewal is owed, newer than the renewal. Without `saved` it must be
+   * the set this very session issued (stored on the session, checked under the lock); with
+   * `saved`, the set the session was opened with, while it has an unused code. Other sessions of
+   * the user that wait for this step are revoked: they could replace the set. A login is
+   * recorded only when the step finishes one, not when a `FULL` session comes back from the
+   * settings.
    */
   async confirmRecoveryCodes(
     auth: AuthContext,
@@ -471,7 +478,9 @@ export class AuthService {
       const session = await this.requireOpenStep(tx, auth, 'RECOVERY_CODES');
       const set = await currentCodeSet(tx, auth.userId);
       if (!set || set.batchId !== batchId || !set.renews) throw staleBatch();
-      if (saved && !savedSetConfirmable(session, set)) throw staleBatch();
+      if (saved ? !savedSetConfirmable(session, set) : session.issuedRecoveryBatchId !== batchId) {
+        throw staleBatch();
+      }
 
       const renewal = user.recoveryCodesRenewalReason;
       await tx
@@ -516,7 +525,9 @@ export class AuthService {
           ...(alertQueued === undefined ? {} : { alertQueued }),
         },
       });
-      await this.recordLogin(tx, auth.userId, 'RECOVERY_CODES', session.loginMethod, meta);
+      if (!session.recoveryStepReentry) {
+        await this.recordLogin(tx, auth.userId, 'RECOVERY_CODES', session.loginMethod, meta);
+      }
       return { stage: 'FULL' as const, session: issued };
     });
   }
@@ -628,16 +639,18 @@ export class AuthService {
     if (moved.length !== 1) throw unauthenticated();
   }
 
-  /** Locks the session while it may take a step of `stage`; `401` otherwise. Returns its mark. */
+  /** Locks the session while it may take a step of `stage`; `401` otherwise. Returns its state. */
   private async requireOpenStep(
     tx: Tx,
     auth: AuthContext,
     stage: UnfinishedStage,
-  ): Promise<LoginMark> {
+  ): Promise<OpenSession> {
     const [row] = await tx
       .select({
         loginMethod: sessions.loginMethod,
         loginRecoveryBatchId: sessions.loginRecoveryBatchId,
+        issuedRecoveryBatchId: sessions.issuedRecoveryBatchId,
+        recoveryStepReentry: sessions.recoveryStepReentry,
       })
       .from(sessions)
       .where(openStep(auth.sessionIdHash, stage))
@@ -675,6 +688,12 @@ export class AuthService {
     return user;
   }
 }
+
+/** What a locked unfinished session says about how it got here and which set it was shown. */
+type OpenSession = LoginMark & {
+  issuedRecoveryBatchId: string | null;
+  recoveryStepReentry: boolean;
+};
 
 /**
  * Stores `step` as the last accepted TOTP step unless it is not newer than the stored one

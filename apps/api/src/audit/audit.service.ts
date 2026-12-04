@@ -4,7 +4,7 @@ import { and, asc, eq, gt, inArray, lt, sql } from 'drizzle-orm';
 import { DB, type Database } from '../db/db.module';
 import { auditLogs } from '../db/schema';
 import { describeError } from '../logging/safe-error';
-import type { SecurityAlertEvent } from '../queue/events';
+import type { AlertRecipientRole, SecurityAlertEvent } from '../queue/events';
 import type { AuditEntry } from './audit-events';
 
 /** Events are kept this long after they happened (ADR-0005). */
@@ -64,6 +64,21 @@ export class AuditService {
       )
       .limit(1);
     return rows.length > 0;
+  }
+
+  /** The recipients an alert email was already accepted for (one audit row each). */
+  async alertRecipientsDelivered(eventId: string): Promise<Set<AlertRecipientRole>> {
+    const rows = await this.db
+      .select({ recipient: sql<AlertRecipientRole>`${auditLogs.details} ->> 'recipient'` })
+      .from(auditLogs)
+      .where(
+        and(
+          eq(auditLogs.eventType, 'auth.security_alert.sent'),
+          eq(auditLogs.targetType, 'audit_log'),
+          eq(auditLogs.targetId, eventId),
+        ),
+      );
+    return new Set(rows.map((r) => r.recipient));
   }
 
   /** Deletes up to `limit` of the oldest events that happened before `cutoff`. */

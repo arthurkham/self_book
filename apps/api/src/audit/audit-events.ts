@@ -1,7 +1,7 @@
 import type { LoginMethod, LoginStage, RecoveryCodesRenewal } from '@selfbook/contracts';
 
 import type { RequestMeta } from '../common/request-meta';
-import type { SecurityAlertEvent } from '../queue/events';
+import type { AlertRecipientRole, SecurityAlertEvent } from '../queue/events';
 
 type Target<T extends string> = { type: T; id: string };
 
@@ -68,11 +68,14 @@ export type AuditEvent =
         alertQueued?: boolean;
       };
     }
-  /** A security alert email was accepted by SMTP; the target is the event it was about. */
+  /**
+   * A security alert email was accepted by SMTP for one recipient; the target is the event it was
+   * about. One row per recipient: a retry skips the recipients that already have one.
+   */
   | {
       type: 'auth.security_alert.sent';
       target: Target<'audit_log'>;
-      details: { kind: SecurityAlertEvent['kind'] };
+      details: { kind: SecurityAlertEvent['kind']; recipient: AlertRecipientRole };
     }
   | {
       type: 'auth.sessions.revoked';

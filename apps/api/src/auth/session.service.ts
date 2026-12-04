@@ -169,7 +169,8 @@ export class SessionService {
   /**
    * Sends an open `FULL` session back to `RECOVERY_CODES` (authenticator replaced, codes
    * re-issued): the panel stays closed until a new set is confirmed, which issues a new `FULL`
-   * session. Lives 15 minutes from now, like any unfinished stage. False when the session is gone.
+   * session. Lives 15 minutes from now, like any unfinished stage. The session is marked as a
+   * return from the settings (no login is recorded when it finishes). False when it is gone.
    */
   async toRecoveryCodes(
     tx: Db,
@@ -187,6 +188,8 @@ export class SessionService {
         failedRechecks: 0,
         totpPendingSecretEnc: null,
         totpPendingStartedAt: null,
+        issuedRecoveryBatchId: null,
+        recoveryStepReentry: true,
         ...mark,
       })
       .where(and(openFull(idHash, now), eq(sessions.userId, userId)))

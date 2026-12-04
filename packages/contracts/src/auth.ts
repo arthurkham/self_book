@@ -125,11 +125,17 @@ export const RecoveryCodesStatusResponseSchema = z.object({
 });
 export type RecoveryCodesStatusResponse = z.infer<typeof RecoveryCodesStatusResponseSchema>;
 
+/** The longest recovery input the API still reads; longer text is of the wrong shape. */
+export const RECOVERY_CODE_INPUT_MAX = 64;
+
 /**
  * `POST /api/auth/recovery-codes/use` (stage `TOTP_VERIFY`): a recovery code instead of the TOTP
- * code. Its shape is checked by the API (case and hyphen ignored, `O` = `0`, `I` / `L` = `1`).
+ * code. Its shape is checked by the API, not here (case and hyphen ignored, `O` = `0`,
+ * `I` / `L` = `1`): input that is empty or too long must reach the IP counter like any other
+ * wrong input (ADR-0005), so this schema takes every string. The request size is limited by the
+ * HTTP body limit.
  */
-export const RecoveryCodeRequestSchema = z.object({ code: z.string().trim().min(1).max(64) });
+export const RecoveryCodeRequestSchema = z.object({ code: z.string() });
 export type RecoveryCodeRequestInput = z.input<typeof RecoveryCodeRequestSchema>;
 export type RecoveryCodeRequest = z.output<typeof RecoveryCodeRequestSchema>;
 

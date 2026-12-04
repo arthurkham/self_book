@@ -163,6 +163,16 @@ export const sessions = pgTable(
      * deletes the session. Reset only when every factor of an action was right.
      */
     failedRechecks: smallint('failed_rechecks').notNull().default(0),
+    /**
+     * The recovery set this `RECOVERY_CODES` session was shown (it issued it). Only that set can
+     * be confirmed as "just shown"; the client never chooses the mode by itself.
+     */
+    issuedRecoveryBatchId: uuid('issued_recovery_batch_id'),
+    /**
+     * The session was `FULL` before it came to `RECOVERY_CODES` (authenticator replaced, codes
+     * re-issued): confirming the set is no new login.
+     */
+    recoveryStepReentry: boolean('recovery_step_reentry').notNull().default(false),
   },
   (t) => [
     check(
@@ -172,6 +182,10 @@ export const sessions = pgTable(
     check(
       'sessions_login_recovery_batch',
       sql`(${t.loginMethod} = 'RECOVERY_CODE') = (${t.loginRecoveryBatchId} IS NOT NULL)`,
+    ),
+    check(
+      'sessions_recovery_step_only',
+      sql`(${t.issuedRecoveryBatchId} IS NULL AND NOT ${t.recoveryStepReentry}) OR ${t.stage} = 'RECOVERY_CODES'`,
     ),
     index('sessions_user_id_idx').on(t.userId),
     index('sessions_expires_at_idx').on(t.expiresAt),
