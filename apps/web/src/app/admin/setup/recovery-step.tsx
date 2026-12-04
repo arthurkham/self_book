@@ -1,6 +1,11 @@
 'use client';
 
-import { type RecoveryCodesResponse, RecoveryCodesResponseSchema } from '@selfbook/contracts';
+import {
+  type RecoveryCodesRenewal,
+  type RecoveryCodesResponse,
+  RecoveryCodesResponseSchema,
+  type RecoveryCodesStatusResponse,
+} from '@selfbook/contracts';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 
@@ -17,9 +22,17 @@ const FILE_NAME = 'selfbook-recovery-codes.txt';
 /**
  * Recovery codes: generated on request, shown once (a reload loses them, so a new set replaces
  * the old one, and the screen says so before generating), copied or downloaded, marked as saved
- * and then confirmed by their `batchId`.
+ * and then confirmed by their `batchId`. A session opened with a code of a set that waits for
+ * confirmation may confirm that set without seeing it again (ADR-0005). After a new
+ * authenticator or a re-issue (`renewal`) the step stands alone and says why it is here.
  */
-export function RecoveryStep() {
+export function RecoveryStep({
+  renewal,
+  savedSet,
+}: {
+  renewal: RecoveryCodesRenewal | null;
+  savedSet: RecoveryCodesStatusResponse['savedSet'];
+}) {
   const t = useTranslations('admin.setup.recovery');
   const tError = useTranslations('admin.totp.errors');
   const { submit, fail } = useLoginStep();
@@ -28,6 +41,7 @@ export function RecoveryStep() {
   const [error, setError] = useState<StepError | null>(null);
   const [copied, setCopied] = useState<boolean | null>(null);
   const [pending, setPending] = useState(false);
+  const [staleSaved, setStaleSaved] = useState(false);
 
   async function generate() {
     setPending(true);
@@ -46,16 +60,23 @@ export function RecoveryStep() {
     setPending(false);
   }
 
-  async function confirm(batchId: string) {
+  /** True when the set was confirmed (the page is leaving for the panel). */
+  async function confirm(batchId: string, saved = false): Promise<boolean> {
     setPending(true);
     setError(null);
-    const failure = await submit('/api/auth/recovery-codes/confirm', { batchId });
-    if (!failure) return; // leaving for the panel: keep the buttons disabled
+    const failure = await submit('/api/auth/recovery-codes/confirm', { batchId, saved });
+    if (!failure) return true; // leaving for the panel: keep the buttons disabled
     const next = fail(failure);
     // The codes on screen no longer work: take them away.
     if (next === 'staleBatch') setSet(null);
     setError(next);
     setPending(false);
+    return false;
+  }
+
+  /** The saved set; once refused (used up meanwhile), only a new set is offered. */
+  async function confirmSaved(batchId: string) {
+    if (!(await confirm(batchId, true))) setStaleSaved(true);
   }
 
   async function copy(text: string) {
@@ -86,6 +107,7 @@ export function RecoveryStep() {
 
   return (
     <Stack>
+      {renewal && <Notice tone="neutral">{t(`renewal.${renewal}`)}</Notice>}
       <Text size="sm">{t('intro')}</Text>
       {set && (
         <>
@@ -133,8 +155,24 @@ export function RecoveryStep() {
         </>
       ) : (
         <>
+          {savedSet && !staleSaved && (
+            <>
+              <Text size="sm">{t('savedSet.intro', { count: savedSet.codesLeft })}</Text>
+              <Button
+                variant="primary"
+                onClick={() => void confirmSaved(savedSet.batchId)}
+                disabled={pending}
+              >
+                {t('savedSet.confirm')}
+              </Button>
+            </>
+          )}
           <Notice>{t('replaces')}</Notice>
-          <Button variant="primary" onClick={() => void generate()} disabled={pending}>
+          <Button
+            variant={savedSet && !staleSaved ? 'secondary' : 'primary'}
+            onClick={() => void generate()}
+            disabled={pending}
+          >
             {t('generate')}
           </Button>
         </>

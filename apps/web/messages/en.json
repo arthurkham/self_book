@@ -533,7 +533,8 @@
         "invalidCode": "Wrong or already used code. Wait for the next one and try again.",
         "tooManyAttempts": "Too many attempts. Try again in a few minutes.",
         "staleBatch": "These codes were replaced by a newer set. Generate the codes again.",
-        "unexpected": "Something went wrong. Please try again."
+        "unexpected": "Something went wrong. Please try again.",
+        "draftExpired": "The new app was not confirmed within 15 minutes. Start again."
       }
     },
     "setup": {
@@ -561,7 +562,8 @@
         "scan": "Scan the QR code with an authenticator app (Google Authenticator, 1Password, …), then enter the code it shows.",
         "qrAlt": "QR code for the authenticator app",
         "manual": "Cannot scan? Add this key by hand:",
-        "retry": "Try again"
+        "retry": "Try again",
+        "qrFailed": "The QR code could not be drawn. Add this key by hand:"
       },
       "recovery": {
         "title": "Recovery codes",
@@ -581,6 +583,15 @@
           "title": "{salon} – recovery codes",
           "email": "Login: {email}",
           "date": "Date: {date}"
+        },
+        "renewalTitle": "New recovery codes",
+        "renewal": {
+          "NEW_AUTHENTICATOR": "The new authenticator app is active. The previous recovery codes no longer work: save a new set to finish.",
+          "REISSUE": "Save a new set of recovery codes to finish. Generating it cancels the previous codes."
+        },
+        "savedSet": {
+          "intro": "You signed in with a code from a set you saved earlier. {count, plural, one {# unused code is left} other {# unused codes are left}} in it. You can confirm that set without seeing it again.",
+          "confirm": "Confirm the saved set"
         }
       }
     },
@@ -592,6 +603,49 @@
         "confirmTitle": "Log out everywhere?",
         "confirm": "You will be logged out on every device, including this one.",
         "error": "Could not log out. Try again."
+      },
+      "authenticator": {
+        "title": "New authenticator app",
+        "panelTitle": "Authenticator app",
+        "hint": "The app that shows the sign-in codes. Change it when you get a new phone or lose the old one. The recovery codes are replaced too.",
+        "replace": "Change the authenticator app",
+        "introWithCode": "Confirm it is you with your password and a code from the current app.",
+        "introRecovery": "You signed in with a recovery code, so your password is enough.",
+        "currentPassword": "Current password",
+        "passwordRequired": "Enter your password.",
+        "wrongPassword": "Wrong password.",
+        "currentCode": "Code from the current app",
+        "continue": "Continue",
+        "cancel": "Cancel",
+        "newApp": "The current app keeps working until the new one is confirmed. Confirm within 15 minutes.",
+        "activate": "Switch to the new app",
+        "startAgain": "Start again"
+      },
+      "recoveryCodes": {
+        "title": "Recovery codes",
+        "none": "No recovery codes were generated.",
+        "left": "{count, plural, =0 {No unused codes are left.} one {# unused code is left.} other {# unused codes are left.}}",
+        "hint": "Generate a new set if you lost the codes or used most of them. The previous codes stop working.",
+        "hintNoApp": "A new set needs a code from the app. If you no longer have it, change the authenticator app instead: that comes with new codes.",
+        "reissue": "Generate new codes",
+        "continue": "Continue",
+        "cancel": "Cancel"
+      }
+    },
+    "recoveryLogin": {
+      "intro": "Lost your phone? Enter one of the recovery codes you saved. Each code works once, and signing in with one logs out every other device.",
+      "code": "Recovery code",
+      "hint": "Like ABCDE-12345.",
+      "format": "Enter the 10 characters of the code.",
+      "invalid": "Wrong or already used code.",
+      "submit": "Sign in",
+      "submitting": "Checking…",
+      "useCode": "Use a recovery code",
+      "useApp": "Use the code from the app",
+      "banner": {
+        "text": "You signed in with a recovery code.",
+        "left": "{count, plural, =0 {No codes are left.} one {# code is left.} other {# codes are left.}} If you no longer have your phone, set up a new authenticator app now.",
+        "replace": "Change the authenticator app"
       }
     }
   },
