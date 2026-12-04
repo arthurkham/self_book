@@ -29,6 +29,14 @@ const timestamps = {
     .$onUpdate(() => new Date()),
 };
 
+/** Why the user owes a new set of recovery codes (ADR-0005). */
+export const recoveryCodesRenewalReason = pgEnum('recovery_codes_renewal_reason', [
+  /** The admin asked for new codes in the settings. */
+  'REISSUE',
+  /** A new authenticator was activated: the previous codes are gone. */
+  'NEW_AUTHENTICATOR',
+]);
+
 /**
  * Identity only (spec §2). Roles and permissions arrive in R2 as separate tables;
  * R1 knows exactly one kind of user: the single SUPER_ADMIN.
@@ -53,9 +61,22 @@ export const users = pgTable(
     recoveryCodesConfirmedBatchId: uuid('recovery_codes_confirmed_batch_id'),
     /** Set only by the local / demo / e2e bootstrap: no recovery codes are issued (ADR-0004). */
     recoveryCodesWaivedAt: timestamp('recovery_codes_waived_at', { withTimezone: true }),
+    /**
+     * A new set of recovery codes is owed since this time (ADR-0005): logins stop at
+     * `RECOVERY_CODES`, and only a set created after it can be confirmed. Kept apart from any
+     * session, so a lost session does not lift it; cleared when such a set is confirmed.
+     */
+    recoveryCodesRenewalRequiredAt: timestamp('recovery_codes_renewal_required_at', {
+      withTimezone: true,
+    }),
+    recoveryCodesRenewalReason: recoveryCodesRenewalReason('recovery_codes_renewal_reason'),
     ...timestamps,
   },
   (t) => [
+    check(
+      'users_recovery_codes_renewal_complete',
+      sql`(${t.recoveryCodesRenewalRequiredAt} IS NULL) = (${t.recoveryCodesRenewalReason} IS NULL)`,
+    ),
     check(
       'users_totp_enabled_with_secret',
       sql`(${t.totpSecretEnc} IS NULL) = (${t.totpEnabledAt} IS NULL)`,
@@ -74,8 +95,8 @@ export const users = pgTable(
  * SHA-256 hash (hex) is stored, so a database leak does not leak live sessions.
  */
 /**
- * Recovery codes (ADR-0004): each code hashed with Argon2id. A new set (`batch_id`) replaces
- * the previous one; login with a code comes with ticket 18 (`used_at`).
+ * Recovery codes (ADR-0004, ADR-0005): each code hashed with Argon2id. A new set (`batch_id`)
+ * replaces the previous one; a code used to log in keeps its row with `used_at`.
  */
 export const recoveryCodes = pgTable(
   'recovery_codes',
@@ -91,6 +112,14 @@ export const recoveryCodes = pgTable(
   },
   (t) => [index('recovery_codes_user_id_batch_id_idx').on(t.userId, t.batchId)],
 );
+
+/** How a session got past the second factor (ADR-0005). */
+export const sessionLoginMethod = pgEnum('session_login_method', [
+  /** A TOTP code (also the first code of a new authenticator), or a pre-configured admin. */
+  'PASSWORD_TOTP',
+  /** A recovery code instead of TOTP; the session remembers the set it came from. */
+  'RECOVERY_CODE',
+]);
 
 /** Login stage of a session (spec §2.3, ADR-0004); only `FULL` reaches the panel. */
 export const sessionStage = pgEnum('session_stage', [
@@ -119,10 +148,45 @@ export const sessions = pgTable(
     stage: sessionStage('stage').notNull(),
     /** Wrong TOTP codes in this unfinished session; the 5th deletes it. */
     failedAttempts: smallint('failed_attempts').notNull().default(0),
-    /** Draft TOTP secret of the `TOTP_SETUP` stage, AAD `totp:pending:<user_id>`. */
+    /**
+     * Draft TOTP secret, AAD `totp:pending:<user_id>`: of the `TOTP_SETUP` stage, or of an
+     * authenticator replacement in a `FULL` session (valid 15 minutes from `started_at`).
+     */
     totpPendingSecretEnc: text('totp_pending_secret_enc'),
+    totpPendingStartedAt: timestamp('totp_pending_started_at', { withTimezone: true }),
+    /** Sessions opened before ticket 18 PR 2 count as TOTP logins (the default). */
+    loginMethod: sessionLoginMethod('login_method').notNull().default('PASSWORD_TOTP'),
+    /** The set of the recovery code that opened the session; set exactly for `RECOVERY_CODE`. */
+    loginRecoveryBatchId: uuid('login_recovery_batch_id'),
+    /**
+     * Wrong re-checks in a row in an open session (current password and TOTP together); the 5th
+     * deletes the session. Reset only when every factor of an action was right.
+     */
+    failedRechecks: smallint('failed_rechecks').notNull().default(0),
+    /**
+     * The recovery set this `RECOVERY_CODES` session was shown (it issued it). Only that set can
+     * be confirmed as "just shown"; the client never chooses the mode by itself.
+     */
+    issuedRecoveryBatchId: uuid('issued_recovery_batch_id'),
+    /**
+     * The session was `FULL` before it came to `RECOVERY_CODES` (authenticator replaced, codes
+     * re-issued): confirming the set is no new login.
+     */
+    recoveryStepReentry: boolean('recovery_step_reentry').notNull().default(false),
   },
   (t) => [
+    check(
+      'sessions_totp_pending_complete',
+      sql`(${t.totpPendingSecretEnc} IS NULL) = (${t.totpPendingStartedAt} IS NULL)`,
+    ),
+    check(
+      'sessions_login_recovery_batch',
+      sql`(${t.loginMethod} = 'RECOVERY_CODE') = (${t.loginRecoveryBatchId} IS NOT NULL)`,
+    ),
+    check(
+      'sessions_recovery_step_only',
+      sql`(${t.issuedRecoveryBatchId} IS NULL AND NOT ${t.recoveryStepReentry}) OR ${t.stage} = 'RECOVERY_CODES'`,
+    ),
     index('sessions_user_id_idx').on(t.userId),
     index('sessions_expires_at_idx').on(t.expiresAt),
     check('sessions_id_hash_format', sql`${t.idHash} ~ '^[0-9a-f]{64}$'`),

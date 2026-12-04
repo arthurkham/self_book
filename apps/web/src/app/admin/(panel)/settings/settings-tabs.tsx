@@ -15,7 +15,10 @@ const TABS = [
 export function SettingsTabs() {
   const t = useTranslations('admin.settings.tabs');
   const pathname = usePathname();
-  const current = TABS.find((tab) => tab.href === pathname)?.key ?? 'salon';
+  // A page inside a tab (Security › new authenticator) keeps its tab marked.
+  const current =
+    TABS.find((tab) => pathname === tab.href || pathname.startsWith(`${tab.href}/`))?.key ??
+    'salon';
   return (
     <Tabs
       label={t('label')}

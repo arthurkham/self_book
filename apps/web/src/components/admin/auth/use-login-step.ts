@@ -1,7 +1,7 @@
 'use client';
 
 import { type LoginStage, StageResponseSchema } from '@selfbook/contracts';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useCallback } from 'react';
 
 import { type AdminResult, adminRequest } from '@/lib/admin-request';
@@ -15,13 +15,17 @@ type Failure = Extract<AdminResult, { ok: false }>;
  */
 export function useLoginStep() {
   const router = useRouter();
+  const pathname = usePathname();
 
   const go = useCallback(
     (path: string) => {
-      router.replace(path);
-      router.refresh(); // the same path may now render another step
+      // The same path may now render another step: render it again. Another path renders anew
+      // anyway, and a refresh racing that navigation could repaint the new screen after its
+      // first click.
+      if (path === pathname) router.refresh();
+      else router.replace(path);
     },
-    [router],
+    [router, pathname],
   );
 
   /** The error to show, or null when the failure already led to another screen. */

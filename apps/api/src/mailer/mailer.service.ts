@@ -51,10 +51,14 @@ export class MailerService {
     return this.transport !== null;
   }
 
-  /** Sends one message; throws on failure so the job is retried. */
+  /**
+   * Sends one message; throws on failure so the job is retried. Nodemailer resolves when SMTP
+   * accepted only some of the recipients: that counts as a failure, without naming the address.
+   */
   async send(message: MailMessage): Promise<void> {
     if (!this.transport) throw new Error('Mailer is not configured');
-    await this.transport.sendMail({ from: this.from, ...message });
+    const info = await this.transport.sendMail({ from: this.from, ...message });
+    if (info.rejected?.length) throw new Error('SMTP refused a recipient');
   }
 
   /** SMTP reachable and accepting our credentials; cached for 5 minutes. */

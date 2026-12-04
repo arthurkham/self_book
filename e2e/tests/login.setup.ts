@@ -3,7 +3,13 @@ import { readFile } from 'node:fs/promises';
 import { expect, type Page, test as setup } from '@playwright/test';
 
 import { STATE_FILE } from './auth-files';
-import { ADMIN, DEMO_TOTP_SECRET, loginAsAdmin, submitPassword } from './support';
+import {
+  ADMIN,
+  blankPageOnFailure,
+  DEMO_TOTP_SECRET,
+  loginAsAdmin,
+  submitPassword,
+} from './support';
 import { nextTotpCode, saveCredentials } from './totp';
 
 /** The password the wizard sets on the empty E2E database (test-only). */
@@ -43,8 +49,10 @@ async function firstLogin(page: Page): Promise<void> {
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Pobierz .txt' }).click();
   const file = await readFile(await (await download).path(), 'utf8');
-  expect(file).toContain(`Login: ${ADMIN.email}`);
-  expect(file).toMatch(/^Data: \d{4}-\d{2}-\d{2}$/m);
+  // Booleans on purpose: a failing `toContain` / `toMatch` would quote the whole file, which
+  // holds the recovery codes, into the error text.
+  expect(file.includes(`Login: ${ADMIN.email}`), 'the file names the login').toBe(true);
+  expect(/^Data: \d{4}-\d{2}-\d{2}$/m.test(file), 'the file has the date').toBe(true);
 
   const finish = page.getByRole('button', { name: 'Zakończ' });
   await expect(finish).toBeDisabled();
@@ -52,6 +60,9 @@ async function firstLogin(page: Page): Promise<void> {
   await finish.click();
   await expect(page).toHaveURL(/\/admin\/calendar/);
 }
+
+// The wizard shows the TOTP key and the recovery codes: keep them out of the error snapshot.
+setup.afterEach(async ({ page }, testInfo) => blankPageOnFailure(page, testInfo));
 
 setup('the admin signs in', { tag: '@auth' }, async ({ page }) => {
   if (DEMO_TOTP_SECRET) {

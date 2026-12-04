@@ -13,6 +13,8 @@ export interface FakeSmtp {
   failNext(n: number): void;
   /** Reject the recipient of the next `n` messages; the reply names the address. */
   rejectNextRecipient(n: number): void;
+  /** Reject `address` as a recipient the next `n` times it is offered (other addresses pass). */
+  rejectAddress(address: string, n: number): void;
   /** Resolves with the first accepted message matching `predicate`. */
   waitFor(predicate: (m: ParsedMail) => boolean, timeoutMs?: number): Promise<ParsedMail>;
   clear(): void;
@@ -23,6 +25,7 @@ export interface FakeSmtp {
 export async function startFakeSmtp(): Promise<FakeSmtp> {
   let failures = 0;
   let rejections = 0;
+  const rejectedAddresses = new Map<string, number>();
   const fake = {
     port: 0,
     messages: [] as ParsedMail[],
@@ -33,6 +36,13 @@ export async function startFakeSmtp(): Promise<FakeSmtp> {
     disabledCommands: ['STARTTLS', 'AUTH'],
     logger: false,
     onRcptTo(address, _session, callback) {
+      const left = rejectedAddresses.get(address.address.toLowerCase()) ?? 0;
+      if (left > 0) {
+        rejectedAddresses.set(address.address.toLowerCase(), left - 1);
+        fake.refused++;
+        callback(Object.assign(new Error('Recipient rejected'), { responseCode: 450 }));
+        return;
+      }
       if (rejections > 0) {
         rejections--;
         fake.refused++;
@@ -72,6 +82,9 @@ export async function startFakeSmtp(): Promise<FakeSmtp> {
     rejectNextRecipient(n: number) {
       rejections = n;
     },
+    rejectAddress(address: string, n: number) {
+      rejectedAddresses.set(address.toLowerCase(), n);
+    },
     async waitFor(predicate: (m: ParsedMail) => boolean, timeoutMs = 15_000) {
       const deadline = Date.now() + timeoutMs;
       for (;;) {
@@ -84,6 +97,7 @@ export async function startFakeSmtp(): Promise<FakeSmtp> {
     clear() {
       fake.messages.length = 0;
       fake.refused = 0;
+      rejectedAddresses.clear();
     },
     close: () => new Promise<void>((resolve) => server.close(() => resolve())),
   });

@@ -18,21 +18,28 @@ import {
   type MeResponse,
   type PasswordChangeRequest,
   PasswordChangeRequestSchema,
+  type RecoveryCodeRequest,
+  RecoveryCodeRequestSchema,
   type RecoveryCodesConfirmRequest,
   RecoveryCodesConfirmRequestSchema,
   type RecoveryCodesResponse,
+  type RecoveryCodesStatusResponse,
   type StageResponse,
   type TotpCodeRequest,
   TotpCodeRequestSchema,
+  type TotpReplaceStartRequest,
+  TotpReplaceStartRequestSchema,
   type TotpSetupStartResponse,
 } from '@selfbook/contracts';
 import type { Request, Response } from 'express';
 
 import { ReqMeta, type RequestMeta } from '../common/request-meta';
 import { ENV, type Env } from '../config/env';
+import { AccountSecurityService } from './account-security.service';
 import { AllowStage, AuthenticatedOnly, Public } from './access.decorators';
 import { type AuthContext, CurrentAuth } from './auth-context';
-import { AuthService, SessionClosedException, type StepResult } from './auth.service';
+import { SessionClosedException } from './auth-errors';
+import { AuthService, type StepResult } from './auth.service';
 import { clearSessionCookie, setSessionCookie } from './session-cookie';
 import { SessionService } from './session.service';
 import { readSessionToken } from './session-token';
@@ -49,6 +56,7 @@ export class AuthController {
   constructor(
     @Inject(ENV) private readonly env: Env,
     private readonly auth: AuthService,
+    private readonly account: AccountSecurityService,
     private readonly sessions: SessionService,
   ) {}
 
@@ -99,12 +107,15 @@ export class AuthController {
     clearSessionCookie(res, this.env);
   }
 
-  /** The session's stage in any stage; the login email only once it is `FULL`. */
+  /**
+   * The session's stage in any stage; once it is `FULL` also the login email, the login method
+   * and the recovery codes left.
+   */
   @Get('me')
   @AllowStage('PASSWORD_CHANGE', 'TOTP_SETUP', 'RECOVERY_CODES', 'TOTP_VERIFY', 'FULL')
   @Header('Cache-Control', 'no-store')
-  me(@CurrentAuth() auth: AuthContext): MeResponse {
-    return auth.stage === 'FULL' ? { stage: 'FULL', email: auth.email } : { stage: auth.stage };
+  me(@CurrentAuth() auth: AuthContext): Promise<MeResponse> {
+    return this.auth.me(auth);
   }
 
   @Post('password')
@@ -151,6 +162,26 @@ export class AuthController {
     return this.step(res, () => this.auth.verifyTotp(auth, body.code, meta));
   }
 
+  /** A recovery code instead of the TOTP code (ADR-0005). */
+  @Post('recovery-codes/use')
+  @AllowStage('TOTP_VERIFY')
+  @HttpCode(HttpStatus.OK)
+  useRecoveryCode(
+    @Body({ schema: RecoveryCodeRequestSchema }) body: RecoveryCodeRequest,
+    @CurrentAuth() auth: AuthContext,
+    @ReqMeta() meta: RequestMeta,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<StageResponse> {
+    return this.step(res, () => this.auth.useRecoveryCode(auth, body.code, meta));
+  }
+
+  @Get('recovery-codes/status')
+  @AllowStage('RECOVERY_CODES')
+  @Header('Cache-Control', 'no-store')
+  recoveryCodesStatus(@CurrentAuth() auth: AuthContext): Promise<RecoveryCodesStatusResponse> {
+    return this.auth.recoveryCodesStatus(auth);
+  }
+
   @Post('recovery-codes')
   @AllowStage('RECOVERY_CODES')
   @HttpCode(HttpStatus.OK)
@@ -171,7 +202,58 @@ export class AuthController {
     @ReqMeta() meta: RequestMeta,
     @Res({ passthrough: true }) res: Response,
   ): Promise<StageResponse> {
-    return this.step(res, () => this.auth.confirmRecoveryCodes(auth, body.batchId, meta));
+    return this.step(res, () =>
+      this.auth.confirmRecoveryCodes(auth, body.batchId, body.saved, meta),
+    );
+  }
+
+  /**
+   * Settings › Security: starts replacing the authenticator (ADR-0005). Answers the draft secret
+   * of the new one; never cached.
+   */
+  @Post('totp/replace/start')
+  @AuthenticatedOnly()
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store')
+  startTotpReplacement(
+    @Body({ schema: TotpReplaceStartRequestSchema }) body: TotpReplaceStartRequest,
+    @CurrentAuth() auth: AuthContext,
+    @ReqMeta() meta: RequestMeta,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<TotpSetupStartResponse> {
+    return this.closing(res, () =>
+      this.account.startReplacement(
+        auth,
+        { currentPassword: body.currentPassword, code: body.code },
+        meta,
+      ),
+    );
+  }
+
+  /** The first code of the new authenticator: activates it, continues at `RECOVERY_CODES`. */
+  @Post('totp/replace')
+  @AuthenticatedOnly()
+  @HttpCode(HttpStatus.OK)
+  finishTotpReplacement(
+    @Body({ schema: TotpCodeRequestSchema }) body: TotpCodeRequest,
+    @CurrentAuth() auth: AuthContext,
+    @ReqMeta() meta: RequestMeta,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<StageResponse> {
+    return this.step(res, () => this.account.finishReplacement(auth, body.code, meta));
+  }
+
+  /** Settings › Security: a new set of recovery codes, after a code of the current authenticator. */
+  @Post('recovery-codes/reissue')
+  @AuthenticatedOnly()
+  @HttpCode(HttpStatus.OK)
+  reissueRecoveryCodes(
+    @Body({ schema: TotpCodeRequestSchema }) body: TotpCodeRequest,
+    @CurrentAuth() auth: AuthContext,
+    @ReqMeta() meta: RequestMeta,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<StageResponse> {
+    return this.step(res, () => this.account.startReissue(auth, body.code, meta));
   }
 
   /**
@@ -179,12 +261,17 @@ export class AuthController {
    * a session closed after too many wrong codes clears it.
    */
   private async step(res: Response, run: () => Promise<StepResult>): Promise<StageResponse> {
+    const result = await this.closing(res, run);
+    if (result.session) {
+      setSessionCookie(res, this.env, result.session.token, result.session.expiresAt);
+    }
+    return { stage: result.stage };
+  }
+
+  /** Runs `run`; a session closed after too many wrong attempts clears the cookie. */
+  private async closing<T>(res: Response, run: () => Promise<T>): Promise<T> {
     try {
-      const result = await run();
-      if (result.session) {
-        setSessionCookie(res, this.env, result.session.token, result.session.expiresAt);
-      }
-      return { stage: result.stage };
+      return await run();
     } catch (err) {
       if (err instanceof SessionClosedException) clearSessionCookie(res, this.env);
       throw err;

@@ -36,9 +36,20 @@ describe('stepFailure', () => {
     [429, 'TOO_MANY_REQUESTS', 'tooManyAttempts'],
     [401, 'INVALID_CODE', 'invalidCode'],
     [409, 'STALE_BATCH', 'staleBatch'],
+    [409, 'DRAFT_EXPIRED', 'draftExpired'],
     [500, null, 'unexpected'],
     [0, null, 'unexpected'],
   ])('stays on the step for HTTP %i %s', (status, code, error) => {
     expect(stepFailure({ status, code })).toEqual({ kind: 'error', error });
+  });
+
+  it('reads a wrong code checked again in an open session as a wrong code', () => {
+    expect(
+      stepFailure({
+        status: 400,
+        code: 'VALIDATION_ERROR',
+        fields: [{ path: 'code', message: 'WRONG_CODE' }],
+      }),
+    ).toEqual({ kind: 'error', error: 'invalidCode' });
   });
 });

@@ -229,7 +229,9 @@ pnpm e2e                    # build, start, test, remove the stack (Docker must 
 pnpm e2e --grep @booking    # one module only
 ```
 
-On failure, traces and screenshots are in `e2e/test-results/`; open a trace with
+On failure, traces and screenshots are in `e2e/test-results/` (the `setup` and `recovery` projects
+write no traces and keep their raw results in `e2e/test-results-private/`, because their screens show
+recovery codes and TOTP keys; CI uploads only `e2e/diagnostics/summary.json` for them, and its log shows statuses and sanitized failures only, see `e2e/reporters/ci-reporter.mjs`); open a trace with
 `pnpm --filter @selfbook/e2e exec playwright show-trace <path to trace.zip>`.
 To run the tests against another running stack, set `E2E_BASE_URL` (and `E2E_ADMIN_EMAIL` /
 `E2E_ADMIN_PASSWORD`) and call `pnpm --filter @selfbook/e2e e2e`. (The package has no `test`

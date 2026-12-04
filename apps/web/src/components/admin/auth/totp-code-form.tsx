@@ -11,8 +11,28 @@ import type { StepError } from '@/lib/login-stage';
 
 import { useLoginStep } from './use-login-step';
 
-/** The 6-digit code from the authenticator app: login (`verify`) and enrollment (`setup`). */
-export function TotpCodeForm({ endpoint }: { endpoint: 'verify' | 'setup' }) {
+const PATHS = {
+  /** Login, stage `TOTP_VERIFY`. */
+  verify: '/api/auth/totp/verify',
+  /** First-login enrollment, stage `TOTP_SETUP`. */
+  setup: '/api/auth/totp/setup',
+  /** The first code of a new authenticator (Settings › Security). */
+  replace: '/api/auth/totp/replace',
+  /** A code of the current authenticator before new recovery codes (Settings › Security). */
+  reissue: '/api/auth/recovery-codes/reissue',
+} as const;
+
+/**
+ * The 6-digit code from the authenticator app. Every endpoint answers the next stage, and the
+ * form moves to its screen.
+ */
+export function TotpCodeForm({
+  endpoint,
+  submitLabel,
+}: {
+  endpoint: keyof typeof PATHS;
+  submitLabel?: string;
+}) {
   const t = useTranslations('admin.totp');
   const { submit, fail } = useLoginStep();
   const [error, setError] = useState<StepError | null>(null);
@@ -25,7 +45,7 @@ export function TotpCodeForm({ endpoint }: { endpoint: 'verify' | 'setup' }) {
 
   const onSubmit = handleSubmit(async (values) => {
     setError(null);
-    const failure = await submit(`/api/auth/totp/${endpoint}`, values);
+    const failure = await submit(PATHS[endpoint], values);
     if (!failure) return;
     const next = fail(failure);
     if (next === 'invalidCode') resetField('code');
@@ -52,7 +72,7 @@ export function TotpCodeForm({ endpoint }: { endpoint: 'verify' | 'setup' }) {
           </Text>
         )}
         <Button type="submit" variant="primary" disabled={isSubmitting}>
-          {isSubmitting ? t('submitting') : t('submit')}
+          {isSubmitting ? t('submitting') : (submitLabel ?? t('submit'))}
         </Button>
       </Stack>
     </form>

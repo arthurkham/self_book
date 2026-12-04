@@ -11,6 +11,7 @@ import { AccountMenu } from './account-menu';
 import { AdminNav } from './admin-nav';
 import { MobileMenu } from './mobile-menu';
 import { NewBookingsBadge } from './new-bookings-badge';
+import { RecoveryLoginBanner } from './recovery-login-banner';
 import { SalonBrand } from './salon-brand';
 import styles from './shell.module.scss';
 
@@ -39,7 +40,14 @@ export default async function AdminPanelLayout({ children }: { children: ReactNo
         </div>
       </header>
       <AdminNav />
-      <main className={styles.main}>{children}</main>
+      <main className={styles.main}>
+        {session.loginMethod === 'RECOVERY_CODE' && (
+          <div className={styles.banner}>
+            <RecoveryLoginBanner codesLeft={session.recoveryCodesLeft} />
+          </div>
+        )}
+        {children}
+      </main>
     </div>
   );
 }

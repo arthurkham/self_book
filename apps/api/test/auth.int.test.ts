@@ -235,7 +235,13 @@ describe('auth', () => {
       const cookie = await fullLogin();
       const me = await http().get('/api/auth/me').set('Cookie', cookie);
       expect(me.status).toBe(200);
-      expect(MeResponseSchema.parse(me.body)).toEqual({ stage: 'FULL', email: ADMIN_EMAIL });
+      expect(MeResponseSchema.parse(me.body)).toEqual({
+        stage: 'FULL',
+        email: ADMIN_EMAIL,
+        loginMethod: 'PASSWORD_TOTP',
+        // The test admin is pre-configured: no codes were ever issued.
+        recoveryCodesLeft: null,
+      });
 
       for (const bad of [undefined, 'sid=forged', `sid=${'A'.repeat(43)}`]) {
         const req = http().get('/api/auth/me');

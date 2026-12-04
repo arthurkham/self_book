@@ -1,0 +1,3 @@
+ALTER TABLE "sessions" ADD COLUMN "issued_recovery_batch_id" uuid;--> statement-breakpoint
+ALTER TABLE "sessions" ADD COLUMN "recovery_step_reentry" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "sessions" ADD CONSTRAINT "sessions_recovery_step_only" CHECK (("sessions"."issued_recovery_batch_id" IS NULL AND NOT "sessions"."recovery_step_reentry") OR "sessions"."stage" = 'RECOVERY_CODES');

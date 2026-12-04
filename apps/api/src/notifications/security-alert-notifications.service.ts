@@ -8,7 +8,7 @@ import { DB, type Database } from '../db/db.module';
 import { users } from '../db/schema';
 import { describeError } from '../logging/safe-error';
 import { MailerService } from '../mailer/mailer.service';
-import { SECURITY_ALERT, type SecurityAlertEvent } from '../queue/events';
+import { type AlertRecipientRole, SECURITY_ALERT, type SecurityAlertEvent } from '../queue/events';
 import { QueueService } from '../queue/queue.service';
 import { SalonSettingsService } from '../salon/salon-settings.service';
 import { securityAlertEmail } from './security-alert-email';
@@ -29,6 +29,30 @@ export const SECURITY_ALERT_MAX_DELAY_FACTOR = 120;
 export const SECURITY_ALERT_MIN_INTERVAL_MS: Partial<Record<SecurityAlertEvent['kind'], number>> = {
   LOGIN_SESSION_CLOSED: 15 * 60_000,
 };
+
+/** Alerts that also go to `SECURITY_ALERT_EMAIL`, when it is set (ADR-0005). */
+export const ALERTS_FOR_SECURITY_CONTACT: ReadonlySet<SecurityAlertEvent['kind']> = new Set([
+  'RECOVERY_CODE_LOGIN',
+  'AUTHENTICATOR_REPLACED',
+]);
+
+export interface AlertRecipient {
+  role: AlertRecipientRole;
+  address: string;
+}
+
+/** The login email, plus `SECURITY_ALERT_EMAIL` for the alerts it receives (once, if the same). */
+export function alertRecipients(
+  kind: SecurityAlertEvent['kind'],
+  loginEmail: string,
+  securityContact: string | undefined,
+): AlertRecipient[] {
+  const login: AlertRecipient = { role: 'LOGIN', address: loginEmail };
+  const contact = securityContact?.trim().toLowerCase();
+  return contact && ALERTS_FOR_SECURITY_CONTACT.has(kind) && contact !== loginEmail
+    ? [login, { role: 'SECURITY_CONTACT', address: contact }]
+    : [login];
+}
 
 export interface SecurityAlertJob {
   data: SecurityAlertEvent;
@@ -113,16 +137,34 @@ export class SecurityAlertNotificationsService implements OnModuleInit {
       return;
     }
     const email = securityAlertEmail(event, await this.salon.get(), this.env.APP_ORIGIN);
-    await this.mailer.send({ to: user.email, ...email });
-    this.logger.log(`Security alert sent (event ${event.eventId})`);
-    // After the send, and never failing the job: a retry would email the same alert again. If this
-    // write fails, the limit does not know about the email (ADR-0005: best effort then).
-    await this.audit.recordAlone({
-      type: 'auth.security_alert.sent',
-      userId: event.userId,
-      meta: { ip: null, userAgent: null },
-      target: { type: 'audit_log', id: event.eventId },
-      details: { kind: event.kind },
-    });
+    // One message per recipient: SMTP may accept one address and refuse the other, and a retry
+    // must email only the one that has not got the alert yet.
+    const delivered = await this.audit.alertRecipientsDelivered(event.eventId);
+    let failure: unknown;
+    for (const { role, address } of alertRecipients(
+      event.kind,
+      user.email,
+      this.env.SECURITY_ALERT_EMAIL,
+    )) {
+      if (delivered.has(role)) continue;
+      try {
+        await this.mailer.send({ to: address, ...email });
+      } catch (err) {
+        failure ??= err;
+        continue;
+      }
+      this.logger.log(`Security alert sent to ${role} (event ${event.eventId})`);
+      // After the send, and never failing the job: a retry would email the same alert again. If
+      // this write fails, the retry and the interval limit do not know about the email
+      // (ADR-0005: best effort then).
+      await this.audit.recordAlone({
+        type: 'auth.security_alert.sent',
+        userId: event.userId,
+        meta: { ip: null, userAgent: null },
+        target: { type: 'audit_log', id: event.eventId },
+        details: { kind: event.kind, recipient: role },
+      });
+    }
+    if (failure !== undefined) throw failure;
   }
 }

@@ -1,4 +1,9 @@
-import { type MeResponse, MeResponseSchema } from '@selfbook/contracts';
+import {
+  type MeResponse,
+  MeResponseSchema,
+  type RecoveryCodesStatusResponse,
+  RecoveryCodesStatusResponseSchema,
+} from '@selfbook/contracts';
 import { cookies } from 'next/headers';
 
 import { apiGet } from './api';
@@ -25,4 +30,17 @@ export async function getSession(): Promise<MeResponse | null> {
   if (res.status === 401) return null;
   if (!res.ok) throw new Error(`Session check failed with HTTP ${res.status}`);
   return MeResponseSchema.parse(await res.json());
+}
+
+/**
+ * For a session at `RECOVERY_CODES`: the set it may confirm without seeing the codes, and why a
+ * new set is owed (ADR-0005). Null when the session is not at that step any more.
+ */
+export async function getRecoveryCodesStatus(): Promise<RecoveryCodesStatusResponse | null> {
+  const cookie = await sessionCookieHeader();
+  if (!cookie) return null;
+  const res = await apiGet('/api/auth/recovery-codes/status', { cookie });
+  if (res.status === 401) return null;
+  if (!res.ok) throw new Error(`Recovery codes status failed with HTTP ${res.status}`);
+  return RecoveryCodesStatusResponseSchema.parse(await res.json());
 }

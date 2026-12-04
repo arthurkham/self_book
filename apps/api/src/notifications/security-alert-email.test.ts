@@ -20,4 +20,13 @@ describe('securityAlertEmail', () => {
     expect(email.subject).toBe('Przerwano próbę logowania do panelu — Studio Anna');
     expect(email.text).toContain('Czas: ');
   });
+
+  it.each([
+    ['RECOVERY_CODE_LOGIN', 'Sign-in to the admin panel with a recovery code'],
+    ['AUTHENTICATOR_REPLACED', 'The authenticator app was changed'],
+    ['RECOVERY_CODES_REISSUED', 'New recovery codes were generated'],
+  ] as const)('has its own subject for %s', (kind, subject) => {
+    const email = securityAlertEmail({ ...event, kind }, salon('en'), 'https://studio.example');
+    expect(email.subject).toBe(`${subject} — Studio Anna`);
+  });
 });

@@ -2,7 +2,6 @@ import { redirect } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 
 import { LogoutButton } from '@/components/admin/auth/logout-button';
-import { TotpCodeForm } from '@/components/admin/auth/totp-code-form';
 import { Card, Notice } from '@/components/admin/ui';
 import { applyAdminLocale } from '@/lib/locale';
 import { stagePath } from '@/lib/login-stage';
@@ -10,10 +9,14 @@ import { getSession } from '@/lib/session';
 
 import styles from '../admin.module.scss';
 import { LoginForm } from './login-form';
+import { SecondFactor } from './second-factor';
 
 export const dynamic = 'force-dynamic';
 
-/** Password, then the code from the app for a session waiting in `TOTP_VERIFY` (spec §2.3). */
+/**
+ * Password, then the code from the app (or a recovery code) for a session waiting in
+ * `TOTP_VERIFY` (spec §2.3–2.4).
+ */
 export default async function LoginPage({
   searchParams,
 }: {
@@ -32,7 +35,7 @@ export default async function LoginPage({
         <h1 className={styles.title}>{session ? tTotp('title') : t('title')}</h1>
         {session ? (
           <>
-            <TotpCodeForm endpoint="verify" />
+            <SecondFactor />
             <LogoutButton />
           </>
         ) : (

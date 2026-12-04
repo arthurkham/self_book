@@ -533,7 +533,8 @@
         "invalidCode": "Błędny lub już użyty kod. Poczekaj na następny i spróbuj ponownie.",
         "tooManyAttempts": "Zbyt wiele prób. Spróbuj ponownie za kilka minut.",
         "staleBatch": "Te kody zastąpił nowszy zestaw. Wygeneruj kody ponownie.",
-        "unexpected": "Coś poszło nie tak. Spróbuj ponownie."
+        "unexpected": "Coś poszło nie tak. Spróbuj ponownie.",
+        "draftExpired": "Nowa aplikacja nie została potwierdzona w ciągu 15 minut. Zacznij od nowa."
       }
     },
     "setup": {
@@ -561,7 +562,8 @@
         "scan": "Zeskanuj kod QR aplikacją uwierzytelniającą (Google Authenticator, 1Password itp.), a potem wpisz kod, który pokaże.",
         "qrAlt": "Kod QR dla aplikacji uwierzytelniającej",
         "manual": "Nie możesz zeskanować? Dodaj ten klucz ręcznie:",
-        "retry": "Spróbuj ponownie"
+        "retry": "Spróbuj ponownie",
+        "qrFailed": "Nie udało się narysować kodu QR. Dodaj ten klucz ręcznie:"
       },
       "recovery": {
         "title": "Kody odzyskiwania",
@@ -581,6 +583,15 @@
           "title": "{salon} – kody odzyskiwania",
           "email": "Login: {email}",
           "date": "Data: {date}"
+        },
+        "renewalTitle": "Nowe kody odzyskiwania",
+        "renewal": {
+          "NEW_AUTHENTICATOR": "Nowa aplikacja uwierzytelniająca działa. Poprzednie kody odzyskiwania przestały działać: zapisz nowy zestaw, aby zakończyć.",
+          "REISSUE": "Zapisz nowy zestaw kodów odzyskiwania, aby zakończyć. Wygenerowanie go unieważnia poprzednie kody."
+        },
+        "savedSet": {
+          "intro": "Zalogowano kodem z zestawu zapisanego wcześniej. {count, plural, one {Został w nim # niewykorzystany kod} few {Zostały w nim # niewykorzystane kody} many {Zostało w nim # niewykorzystanych kodów} other {Zostało w nim # niewykorzystanego kodu}}. Możesz potwierdzić ten zestaw bez ponownego wyświetlania.",
+          "confirm": "Potwierdź zapisany zestaw"
         }
       }
     },
@@ -592,6 +603,49 @@
         "confirmTitle": "Wylogować wszystkie urządzenia?",
         "confirm": "Nastąpi wylogowanie na wszystkich urządzeniach, także na tym.",
         "error": "Nie udało się wylogować. Spróbuj ponownie."
+      },
+      "authenticator": {
+        "title": "Nowa aplikacja uwierzytelniająca",
+        "panelTitle": "Aplikacja uwierzytelniająca",
+        "hint": "Aplikacja, która pokazuje kody logowania. Zmień ją, gdy masz nowy telefon albo zgubisz stary. Kody odzyskiwania też zostaną wymienione.",
+        "replace": "Zmień aplikację uwierzytelniającą",
+        "introWithCode": "Potwierdź, że to Ty: podaj hasło i kod z obecnej aplikacji.",
+        "introRecovery": "Zalogowano kodem odzyskiwania, więc wystarczy hasło.",
+        "currentPassword": "Obecne hasło",
+        "passwordRequired": "Wpisz hasło.",
+        "wrongPassword": "Błędne hasło.",
+        "currentCode": "Kod z obecnej aplikacji",
+        "continue": "Dalej",
+        "cancel": "Anuluj",
+        "newApp": "Obecna aplikacja działa, dopóki nowa nie zostanie potwierdzona. Potwierdź w ciągu 15 minut.",
+        "activate": "Przełącz na nową aplikację",
+        "startAgain": "Zacznij od nowa"
+      },
+      "recoveryCodes": {
+        "title": "Kody odzyskiwania",
+        "none": "Nie wygenerowano kodów odzyskiwania.",
+        "left": "{count, plural, =0 {Nie ma niewykorzystanych kodów.} one {Został # niewykorzystany kod.} few {Zostały # niewykorzystane kody.} many {Zostało # niewykorzystanych kodów.} other {Zostało # niewykorzystanego kodu.}}",
+        "hint": "Wygeneruj nowy zestaw, jeśli zgubisz kody albo zużyjesz większość z nich. Poprzednie kody przestaną działać.",
+        "hintNoApp": "Nowy zestaw wymaga kodu z aplikacji. Jeśli jej już nie masz, zmień aplikację uwierzytelniającą: dostaniesz przy tym nowe kody.",
+        "reissue": "Wygeneruj nowe kody",
+        "continue": "Dalej",
+        "cancel": "Anuluj"
+      }
+    },
+    "recoveryLogin": {
+      "intro": "Zgubiony telefon? Wpisz jeden z zapisanych kodów odzyskiwania. Każdy kod działa raz, a logowanie nim wylogowuje wszystkie inne urządzenia.",
+      "code": "Kod odzyskiwania",
+      "hint": "Np. ABCDE-12345.",
+      "format": "Wpisz 10 znaków kodu.",
+      "invalid": "Błędny lub już użyty kod.",
+      "submit": "Zaloguj się",
+      "submitting": "Sprawdzanie…",
+      "useCode": "Użyj kodu odzyskiwania",
+      "useApp": "Użyj kodu z aplikacji",
+      "banner": {
+        "text": "Zalogowano kodem odzyskiwania.",
+        "left": "{count, plural, =0 {Nie zostały żadne kody.} one {Został # kod.} few {Zostały # kody.} many {Zostało # kodów.} other {Zostało # kodu.}} Jeśli nie masz już telefonu, ustaw teraz nową aplikację uwierzytelniającą.",
+        "replace": "Zmień aplikację uwierzytelniającą"
       }
     }
   },

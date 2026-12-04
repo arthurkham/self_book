@@ -257,3 +257,8 @@
   gap: var(--space-3);
   padding: var(--space-12) 0;
 }
+
+// A notice above the page content (session opened with a recovery code).
+.banner {
+  margin-bottom: var(--space-4);
+}
