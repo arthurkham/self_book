@@ -43,15 +43,15 @@ Design: [ADR-0004](../adr/0004-login-stages-and-totp.md), spec §2.2, §2.3, §9
 ### UI
 
 - [x] `/admin/login`: password, then "code from the app" when the stage is `TOTP_VERIFY`
-- [x] `/admin/setup`: step 1 new password (twice), step 2 QR + manual key + code, step 3 recovery codes (copy, download `.txt` with salon name, login email and date, an "I saved the codes" checkbox before finishing, "Get a new set" after a reload), "Log out" on every step; admin UI kit, admin language, 360 px
-- [x] One stage → screen table on the server (`lib/session.ts`) and in the client; `429` keeps the step and shows the limit message
+- [x] `/admin/setup`: step 1 new password (twice), step 2 QR + manual key + code, step 3 recovery codes (copy, download `.txt` with salon name, login email and date, an "I saved the codes" checkbox before finishing, "Get a new set" while the codes are on screen (after a reload the button is "Generate codes", which also replaces the previous set, but the screen does not warn about it)), "Log out" on every step; admin UI kit, admin language, 360 px
+- [x] One stage → screen table (`lib/login-stage.ts`) used by the server pages and the client forms; `429` keeps the step and shows the limit message
 
 ### Dev, demo, E2E
 
-- [x] `pnpm totp` and `./scripts/demo.sh totp [--qr]` (profiles `local` / `demo` / `e2e` only; QR only on an interactive terminal)
+- [x] `pnpm totp` and `./scripts/demo.sh totp [--qr]` (profiles `local` / `demo` / `e2e` only; QR only on an interactive terminal); the code and QR work only for an admin created with that `BOOTSTRAP_ADMIN_TOTP_SECRET`, not for one who enrolled through the wizard
 - [x] Compose: `ENCRYPTION_KEYS`, `APP_PROFILE`, `BOOTSTRAP_ADMIN_TOTP_SECRET` passed to the API and the demo seed; the E2E stack runs without the bootstrap secret
 - [x] E2E: a `setup` project goes through the first login in the UI (password, TOTP from the manual key, recovery codes); the regular login in a fresh context rejects a wrong code and accepts a code of a later step; the other tests and `adminApi()` reuse its `storageState` (not committed, not uploaded)
-- [x] `./scripts/demo.sh e2e` skips the first-login test and logs in with the demo secret
+- [x] `./scripts/demo.sh e2e` skips the first-login test and logs in with the password and secret from `.env.demo`, so it supports only a demo whose admin was created with them (not an updated installation that kept its data and went through the wizard)
 - [x] README and the demo walkthrough: what happens after updating an existing installation, `pnpm totp`, the demo QR, the login with a code
 
 ### Verification before merge

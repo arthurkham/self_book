@@ -65,7 +65,9 @@ Developers can use the shortcuts `pnpm demo`, `pnpm demo:reset` and `pnpm demo:d
   again from the example with the new variables), then either log in as before and go through the
   first-login wizard (data kept), or recreate the demo with `./scripts/demo.sh down -v` and
   `./scripts/demo.sh` — `down -v` **deletes all demo data**, the new admin is created with TOTP
-  already enabled.
+  already enabled. An admin who went through the wizard has their own password and authenticator
+  secret: `./scripts/demo.sh totp [--qr]` and `./scripts/demo.sh e2e` do not work for that account
+  (`reset` keeps it); to use them, recreate the demo with `down -v`.
 - Walkthrough for a showing: [`docs/manuals/demo-walkthrough.md`](docs/manuals/demo-walkthrough.md).
 
 ## Prerequisites
@@ -133,7 +135,8 @@ new password → authenticator app → recovery codes. `ENCRYPTION_KEYS` must be
 `.env.example` to your `.env`, run `pnpm db:migrate` (it logs everyone out), then log in: the admin
 created earlier goes through the first-login wizard and keeps its data. Alternatively recreate the
 database so the bootstrap creates an admin with TOTP already enabled — this **deletes all local
-data**: `pnpm infra:down -v && pnpm infra:up && pnpm db:migrate`.
+data**: `pnpm infra:down -v && pnpm infra:up && pnpm db:migrate`. `pnpm totp` does not work
+for an admin who went through the wizard: their authenticator secret is not the one in `.env`.
 
 ### Demo data
 
@@ -232,5 +235,7 @@ To run the tests against another running stack, set `E2E_BASE_URL` (and `E2E_ADM
 `E2E_ADMIN_PASSWORD`) and call `pnpm --filter @selfbook/e2e e2e`. (The package has no `test`
 script on purpose, so `pnpm test` never needs the E2E stack.)
 
-Against the running demo (seeded data): `./scripts/demo.sh e2e` (or `pnpm demo:e2e`). The tests add
-their own service and booking, so run `./scripts/demo.sh reset` afterwards.
+Against the running demo (seeded data): `./scripts/demo.sh e2e` (or `pnpm demo:e2e`). It logs in
+with the password and TOTP secret from `.env.demo`, so the demo admin must have been created with
+them (see [Run the demo](#run-the-demo)). The tests add their own service and booking, so run
+`./scripts/demo.sh reset` afterwards.

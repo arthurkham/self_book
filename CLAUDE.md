@@ -23,7 +23,7 @@ You are my senior full-stack software architect and hands-on engineering partner
    - Before opening a PR: lint, typecheck, `pnpm test` and `pnpm e2e` are green. The PR description says what changed, why, and how to verify it.
    - Release: when `dev` is complete and verified, open a PR `dev` → `main` titled `Release vX.Y.Z` listing the included PRs, with a `CHANGELOG.md` entry; after the merge, tag `main` with `vX.Y.Z`.
    - Hotfixes for production (`hotfix/<slug>` from `main`) are defined with the production stack (M2). Rule already in force: anything that reaches `main` other than through `dev` (a hotfix) is merged from `main` back into `dev` right away. After a regular release `dev` → `main` no back-merge is needed.
-   - Claude creates the work branch, commits as Artur Khomenko <arthur.khomenko@gmail.com>, pushes the branch and opens the PR; Artur reviews, verifies and merges it. Claude never merges.
+   - Claude creates the work branch and commits as Artur Khomenko <arthur.khomenko@gmail.com>; Artur pushes, opens and merges the PR.
 
 ---
 
