@@ -6,7 +6,7 @@ Setup and commands: README, [Run the demo](../../README.md#run-the-demo).
 ## Before the showing
 
 - [ ] `./scripts/demo.sh` — the demo is running; `./scripts/demo.sh reset` — fresh data with dates relative to today.
-- [ ] Once per phone: `./scripts/demo.sh totp --qr` and scan the QR with an authenticator app (privately — the QR holds the secret).
+- [ ] Once per phone: `./scripts/demo.sh totp --qr` and scan the QR with an authenticator app (privately — the QR holds the secret). Works for a demo admin created with TOTP already enabled; for a demo updated with its data kept, see README, [Run the demo](../../README.md#run-the-demo).
 - [ ] Browser tabs: the landing <http://localhost:8080>, the admin login <http://localhost:8080/admin> (not signed in yet: the login is part of the showing), Mailpit <http://localhost:8025>.
 - [ ] A second browser window (or a private one) with the device toolbar on (iPhone SE) for the guest's phone view.
 - [ ] Notifications and other apps closed; the laptop does not need the internet.
