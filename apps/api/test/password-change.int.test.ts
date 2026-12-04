@@ -313,6 +313,51 @@ describe('password change in the settings (ticket 18, PR 3a)', () => {
     expect((await change(cookie)).status).toBe(200);
   });
 
+  // The order is: limits, current password, then the rules for the new one. An empty new password
+  // is a rule (too short), so it must not be refused earlier than a wrong current password.
+  it('answers an empty new password only after the current password was checked', async () => {
+    const cookie = await loginCookie(app);
+
+    const wrong = await change(cookie, { currentPassword: 'nope nope nope', newPassword: '' });
+    expect(wrong.status).toBe(400);
+    expect(errorOf(wrong).fields).toEqual([{ path: 'currentPassword', message: 'WRONG_PASSWORD' }]);
+    expect((await sessionRows())[0].failed_rechecks).toBe(1);
+
+    const empty = await change(cookie, { newPassword: '' });
+    expect(empty.status).toBe(400);
+    expect(errorOf(empty).fields).toEqual([{ path: 'newPassword', message: 'TOO_SHORT' }]);
+    // The password was right: the count of wrong re-checks starts over.
+    expect((await sessionRows())[0].failed_rechecks).toBe(0);
+    expect(await passwordHash()).toBe(originalHash);
+  });
+
+  // Spec §2.2: up to 1024 code points as typed, for a new password and at login alike. A code
+  // point outside the BMP is two UTF-16 units, which a plain string length would count twice.
+  it('counts the input limit in code points, in the settings and at login', async () => {
+    const cookie = await loginCookie(app);
+    const emoji = (count: number) => '🙂'.repeat(count);
+
+    // 1024 code points get past the request schema to the checks; 1025 do not.
+    const within = await change(cookie, {
+      currentPassword: 'nope nope nope',
+      newPassword: emoji(1024),
+    });
+    expect(errorOf(within).fields).toEqual([
+      { path: 'currentPassword', message: 'WRONG_PASSWORD' },
+    ]);
+    const over = await change(cookie, { newPassword: emoji(1025) });
+    expect(over.status).toBe(400);
+    expect(errorOf(over).fields).toEqual([{ path: 'newPassword', message: 'TOO_LONG' }]);
+    // Refused by the schema: neither counted as a wrong re-check nor taken as a right one.
+    expect((await sessionRows())[0].failed_rechecks).toBe(1);
+
+    // At login 600 emoji (1200 UTF-16 units) are a wrong password, not a malformed request.
+    const wrongLogin = await loginWith(emoji(600));
+    expect(wrongLogin.status).toBe(401);
+    expect(errorOf(wrongLogin).code).toBe('INVALID_CREDENTIALS');
+    expect((await loginWith(emoji(1025))).status).toBe(400);
+  });
+
   it('lets only one of two parallel changes from one session win, with one alert', async () => {
     const cookie = await loginCookie(app);
     const passwords = [NEW_PASSWORD, OTHER_PASSWORD];

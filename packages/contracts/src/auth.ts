@@ -14,10 +14,21 @@ export const PASSWORD_MAX = 256;
  */
 export const PASSWORD_INPUT_MAX = 4 * PASSWORD_MAX;
 
+/**
+ * A password as typed: at most `PASSWORD_INPUT_MAX` code points, counted as the API counts them
+ * (spec §2.2), not UTF-16 units. A code point is at most two units, so a cheap bound on the
+ * length comes first and the exact count runs only on a string within it. Chain `.min(1)` where
+ * an empty one is refused before anything else.
+ */
+const TypedPasswordSchema = z
+  .string()
+  .max(2 * PASSWORD_INPUT_MAX)
+  .refine((value) => [...value].length <= PASSWORD_INPUT_MAX, { message: 'TOO_LONG' });
+
 /** `POST /api/auth/login` body. */
 export const LoginRequestSchema = z.object({
   email: EmailSchema,
-  password: z.string().min(1).max(PASSWORD_INPUT_MAX),
+  password: TypedPasswordSchema.min(1),
 });
 export type LoginRequestInput = z.input<typeof LoginRequestSchema>;
 export type LoginRequest = z.output<typeof LoginRequestSchema>;
@@ -63,7 +74,7 @@ export type MeResponse = z.infer<typeof MeResponseSchema>;
 
 /** `POST /api/auth/password` (stage `PASSWORD_CHANGE`). Rules are checked by the API (§2.2). */
 export const PasswordChangeRequestSchema = z.object({
-  newPassword: z.string().min(1).max(PASSWORD_INPUT_MAX),
+  newPassword: TypedPasswordSchema.min(1),
 });
 export type PasswordChangeRequest = z.infer<typeof PasswordChangeRequestSchema>;
 
@@ -75,8 +86,10 @@ export type PasswordChangeRequest = z.infer<typeof PasswordChangeRequestSchema>;
  * carries the session's new id.
  */
 export const SettingsPasswordChangeRequestSchema = z.object({
-  currentPassword: z.string().min(1).max(PASSWORD_INPUT_MAX),
-  newPassword: z.string().min(1).max(PASSWORD_INPUT_MAX),
+  currentPassword: TypedPasswordSchema.min(1),
+  // An empty new password is not refused here: the API checks the current password first and
+  // then answers `TOO_SHORT` like for any other password that breaks the rules.
+  newPassword: TypedPasswordSchema,
 });
 export type SettingsPasswordChangeRequest = z.infer<typeof SettingsPasswordChangeRequestSchema>;
 
@@ -156,7 +169,7 @@ export type RecoveryCodeRequest = z.output<typeof RecoveryCodeRequestSchema>;
 export const RECOVERY_CODE_PATTERN = /^[0-9A-Za-z]{5}[\s-]?[0-9A-Za-z]{5}$/;
 
 /** The current password, checked again in an open session (spec §2.3). */
-const CurrentPasswordSchema = z.string().min(1).max(PASSWORD_INPUT_MAX);
+const CurrentPasswordSchema = TypedPasswordSchema.min(1);
 
 /**
  * `POST /api/auth/totp/replace/start` (`FULL`): the current password, plus a code of the current
