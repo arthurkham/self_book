@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { LoginStage } from '@selfbook/contracts';
+import type { LoginMethod, LoginStage } from '@selfbook/contracts';
 import { and, eq, gt, inArray, lt, lte, ne, or } from 'drizzle-orm';
 
 import { USER_AGENT_MAX } from '../common/request-meta';
@@ -7,7 +7,7 @@ import { DB, type Database } from '../db/db.module';
 import { sessions, users } from '../db/schema';
 import type { AuthContext } from './auth-context';
 import { generateSessionToken, hashSessionToken } from './session-token';
-import { TOTP_SESSION_FAILURE_LIMIT } from './totp-limits';
+import { CODE_SESSION_FAILURE_LIMIT } from './second-factor-limits';
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -35,6 +35,17 @@ export type Db = Pick<Database, 'insert' | 'delete' | 'update' | 'select'>;
 
 export type UnfinishedStage = Exclude<LoginStage, 'FULL'>;
 
+/** How the session got past the second factor; carried over when it becomes `FULL`. */
+export interface LoginMark {
+  loginMethod: LoginMethod;
+  loginRecoveryBatchId: string | null;
+}
+
+/** A `FULL` session that has not expired: the condition of every change from the settings. */
+export function openFull(idHash: string, now: Date = new Date()) {
+  return and(eq(sessions.idHash, idHash), eq(sessions.stage, 'FULL'), gt(sessions.expiresAt, now));
+}
+
 /**
  * The unfinished session, only while it may still take a step: in `stage`, not expired and below
  * the limit of wrong codes. Every write of a step carries this condition, because the guard's
@@ -45,7 +56,7 @@ export function openStep(idHash: string, stage: UnfinishedStage, now: Date = new
     eq(sessions.idHash, idHash),
     eq(sessions.stage, stage),
     gt(sessions.expiresAt, now),
-    lt(sessions.failedAttempts, TOTP_SESSION_FAILURE_LIMIT),
+    lt(sessions.failedAttempts, CODE_SESSION_FAILURE_LIMIT),
   );
 }
 
@@ -62,6 +73,7 @@ export class SessionService {
     meta: SessionMeta,
     stage: LoginStage,
     db: Db = this.db,
+    mark?: LoginMark,
   ): Promise<IssuedSession> {
     const token = generateSessionToken();
     const now = new Date();
@@ -76,6 +88,7 @@ export class SessionService {
       lastUsedAt: now,
       expiresAt,
       stage,
+      ...mark,
     });
     return { token, expiresAt };
   }
@@ -94,6 +107,8 @@ export class SessionService {
         lastUsedAt: sessions.lastUsedAt,
         expiresAt: sessions.expiresAt,
         stage: sessions.stage,
+        loginMethod: sessions.loginMethod,
+        loginRecoveryBatchId: sessions.loginRecoveryBatchId,
       })
       .from(sessions)
       .innerJoin(users, eq(users.id, sessions.userId))
@@ -120,14 +135,16 @@ export class SessionService {
       isSuperAdmin: row.isSuperAdmin,
       stage: row.stage,
       sessionIdHash: idHash,
+      loginMethod: row.loginMethod,
+      loginRecoveryBatchId: row.loginRecoveryBatchId,
     };
   }
 
   /**
    * Finishes a login: deletes the unfinished session and creates a `FULL` one (new token) in the
    * caller's transaction. Returns null when the session may not take the step any more (finished,
-   * revoked or expired in the meantime), so it can never be finished twice. Set the cookie only
-   * after the commit.
+   * revoked or expired in the meantime), so it can never be finished twice. The new session keeps
+   * the login mark (how the second factor was passed). Set the cookie only after the commit.
    */
   async promote(
     tx: Db,
@@ -138,9 +155,43 @@ export class SessionService {
     const [old] = await tx
       .delete(sessions)
       .where(and(openStep(idHash, from), eq(sessions.userId, userId)))
-      .returning({ userAgent: sessions.userAgent, ip: sessions.ip });
+      .returning({
+        userAgent: sessions.userAgent,
+        ip: sessions.ip,
+        loginMethod: sessions.loginMethod,
+        loginRecoveryBatchId: sessions.loginRecoveryBatchId,
+      });
     if (!old) return null;
-    return this.create(userId, { userAgent: old.userAgent, ip: old.ip }, 'FULL', tx);
+    const { userAgent, ip, ...mark } = old;
+    return this.create(userId, { userAgent, ip }, 'FULL', tx, mark);
+  }
+
+  /**
+   * Sends an open `FULL` session back to `RECOVERY_CODES` (authenticator replaced, codes
+   * re-issued): the panel stays closed until a new set is confirmed, which issues a new `FULL`
+   * session. Lives 15 minutes from now, like any unfinished stage. False when the session is gone.
+   */
+  async toRecoveryCodes(
+    tx: Db,
+    idHash: string,
+    userId: string,
+    mark?: LoginMark,
+    now: Date = new Date(),
+  ): Promise<boolean> {
+    const moved = await tx
+      .update(sessions)
+      .set({
+        stage: 'RECOVERY_CODES',
+        expiresAt: new Date(now.getTime() + UNFINISHED_SESSION_MS),
+        failedAttempts: 0,
+        failedRechecks: 0,
+        totpPendingSecretEnc: null,
+        totpPendingStartedAt: null,
+        ...mark,
+      })
+      .where(and(openFull(idHash, now), eq(sessions.userId, userId)))
+      .returning({ idHash: sessions.idHash });
+    return moved.length === 1;
   }
 
   /** Deletes the user's unfinished sessions that already expired (their draft TOTP secrets too). */

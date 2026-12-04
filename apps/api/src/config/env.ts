@@ -55,6 +55,12 @@ const EnvSchema = z
     SMTP_PASSWORD: z.string().optional(),
     /** Sender, e.g. `Studio Anna <rezerwacje@studio-anna.pl>`. Required with `SMTP_HOST`. */
     MAIL_FROM: z.string().optional(),
+    /**
+     * Second recipient of the most serious security alerts (recovery-code login, new
+     * authenticator, Break-Glass; ADR-0005), e.g. the developer who maintains the installation.
+     * Optional until production (ticket 21).
+     */
+    SECURITY_ALERT_EMAIL: z.email().optional(),
     /** First retry delay of background jobs; doubles on every attempt. Tests use 1. */
     JOB_RETRY_DELAY_SECONDS: z.coerce.number().int().min(1).default(30),
     /** How often idle workers poll for jobs. Tests use 0.5. */

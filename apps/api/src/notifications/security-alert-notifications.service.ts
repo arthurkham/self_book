@@ -30,6 +30,24 @@ export const SECURITY_ALERT_MIN_INTERVAL_MS: Partial<Record<SecurityAlertEvent['
   LOGIN_SESSION_CLOSED: 15 * 60_000,
 };
 
+/** Alerts that also go to `SECURITY_ALERT_EMAIL`, when it is set (ADR-0005). */
+export const ALERTS_FOR_SECURITY_CONTACT: ReadonlySet<SecurityAlertEvent['kind']> = new Set([
+  'RECOVERY_CODE_LOGIN',
+  'AUTHENTICATOR_REPLACED',
+]);
+
+/** The login email, plus `SECURITY_ALERT_EMAIL` for the alerts it receives (once, if the same). */
+export function alertRecipients(
+  kind: SecurityAlertEvent['kind'],
+  loginEmail: string,
+  securityContact: string | undefined,
+): string[] {
+  const contact = securityContact?.trim().toLowerCase();
+  return contact && ALERTS_FOR_SECURITY_CONTACT.has(kind) && contact !== loginEmail
+    ? [loginEmail, contact]
+    : [loginEmail];
+}
+
 export interface SecurityAlertJob {
   data: SecurityAlertEvent;
   retryCount: number;
@@ -113,7 +131,10 @@ export class SecurityAlertNotificationsService implements OnModuleInit {
       return;
     }
     const email = securityAlertEmail(event, await this.salon.get(), this.env.APP_ORIGIN);
-    await this.mailer.send({ to: user.email, ...email });
+    // One message for all recipients, accepted or refused as a whole: a retry never emails one
+    // of them twice while another got nothing.
+    const to = alertRecipients(event.kind, user.email, this.env.SECURITY_ALERT_EMAIL).join(', ');
+    await this.mailer.send({ to, ...email });
     this.logger.log(`Security alert sent (event ${event.eventId})`);
     // After the send, and never failing the job: a retry would email the same alert again. If this
     // write fails, the limit does not know about the email (ADR-0005: best effort then).

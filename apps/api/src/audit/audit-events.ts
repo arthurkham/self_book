@@ -1,9 +1,12 @@
-import type { LoginStage } from '@selfbook/contracts';
+import type { LoginMethod, LoginStage, RecoveryCodesRenewal } from '@selfbook/contracts';
 
 import type { RequestMeta } from '../common/request-meta';
 import type { SecurityAlertEvent } from '../queue/events';
 
 type Target<T extends string> = { type: T; id: string };
+
+/** Actions in an open session that check a factor again (spec §2.3). */
+export type RecheckAction = 'TOTP_REPLACE_START' | 'TOTP_REPLACE' | 'RECOVERY_CODES_REISSUE';
 
 /**
  * Security events (spec §2.5, ADR-0005). Each type lists the only technical fields it may carry:
@@ -15,18 +18,55 @@ export type AuditEvent =
   /** The password was right; `stage` is what the login still needs. */
   | { type: 'auth.login.password_accepted'; details: { stage: LoginStage } }
   /** The login is complete: the session became `FULL`. */
-  | { type: 'auth.login.succeeded'; details: { fromStage: LoginStage } }
+  | { type: 'auth.login.succeeded'; details: { fromStage: LoginStage; loginMethod: LoginMethod } }
   | { type: 'auth.totp.rejected'; details: { stage: LoginStage; failedAttempts: number } }
   | { type: 'auth.totp.enabled' }
+  /** A recovery code replaced the TOTP code at login; `codesLeft`: unused codes of its set. */
+  | {
+      type: 'auth.recovery_code.used';
+      target: Target<'recovery_code_batch'>;
+      details: {
+        nextStage: LoginStage;
+        codesLeft: number;
+        revokedSessions: number;
+        alertQueued: boolean;
+      };
+    }
+  /** A wrong or already used recovery code at login (not a malformed one). */
+  | { type: 'auth.recovery_code.rejected'; details: { stage: LoginStage; failedAttempts: number } }
+  /** A factor checked again in an open session was wrong. */
+  | {
+      type: 'auth.recheck.rejected';
+      details: {
+        action: RecheckAction;
+        wrong: ('PASSWORD' | 'TOTP')[];
+        failedRechecks: number;
+      };
+    }
+  /** The checks of a replacement passed: a draft secret of the new authenticator exists. */
+  | { type: 'auth.totp.replacement_started' }
+  /** The new authenticator is active; old secret, recovery codes and other sessions are gone. */
+  | { type: 'auth.totp.replaced'; details: { revokedSessions: number; alertQueued: boolean } }
+  /** The admin asked for a new set of recovery codes; the session waits at `RECOVERY_CODES`. */
+  | { type: 'auth.recovery_codes.reissue_started' }
   /** An unfinished login was deleted after too many wrong codes. */
   | { type: 'auth.login_session.closed'; details: { reason: 'WRONG_CODES'; alertQueued: boolean } }
   | { type: 'auth.password.changed'; details: { source: 'FIRST_LOGIN'; revokedSessions: number } }
   | { type: 'auth.recovery_codes.issued'; target: Target<'recovery_code_batch'> }
-  /** `revokedSessions`: other logins that waited for the same step and were deleted. */
+  /**
+   * `revokedSessions`: other logins that waited for the same step and were deleted. `saved`: the
+   * set the session was opened with, confirmed without being shown. `renewal`: the renewal this
+   * confirmation finished, if any; `alertQueued` only for a re-issue.
+   */
   | {
       type: 'auth.recovery_codes.confirmed';
       target: Target<'recovery_code_batch'>;
-      details: { revokedSessions: number };
+      details: {
+        revokedSessions: number;
+        saved: boolean;
+        renewal: RecoveryCodesRenewal | null;
+        alertQueued?: boolean;
+      };
     }
   /** A security alert email was accepted by SMTP; the target is the event it was about. */
   | {
@@ -36,7 +76,7 @@ export type AuditEvent =
     }
   | {
       type: 'auth.sessions.revoked';
-      details: { reason: 'LOGOUT' | 'LOGOUT_ALL'; revokedSessions: number };
+      details: { reason: 'LOGOUT' | 'LOGOUT_ALL' | 'WRONG_RECHECKS'; revokedSessions: number };
     }
   | { type: 'client.blocked'; target: Target<'client'> }
   | { type: 'client.unblocked'; target: Target<'client'> };

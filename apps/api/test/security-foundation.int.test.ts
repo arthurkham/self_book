@@ -141,7 +141,7 @@ describe('security foundation (ticket 18)', () => {
         ['auth.login.password_accepted', { stage: 'TOTP_VERIFY' }],
         ['auth.totp.rejected', { stage: 'TOTP_VERIFY', failedAttempts: 1 }],
         ['auth.login.password_accepted', { stage: 'TOTP_VERIFY' }],
-        ['auth.login.succeeded', { fromStage: 'TOTP_VERIFY' }],
+        ['auth.login.succeeded', { fromStage: 'TOTP_VERIFY', loginMethod: 'PASSWORD_TOTP' }],
       ]);
     });
 
@@ -344,9 +344,10 @@ describe('security foundation (ticket 18)', () => {
     const addSession = (n: number, expiresIn: number, usedAgo = 0, draft: string | null = null) =>
       pool.query(
         `INSERT INTO sessions (id_hash, user_id, stage, created_at, last_used_at, expires_at,
-                               ip, totp_pending_secret_enc)
+                               ip, totp_pending_secret_enc, totp_pending_started_at)
          VALUES ($1, $2, 'FULL', now() - interval '60 days', now() - make_interval(mins => $3),
-                 now() + make_interval(mins => $4), '192.0.2.1', $5)`,
+                 now() + make_interval(mins => $4), '192.0.2.1', $5,
+                 CASE WHEN $5::text IS NULL THEN NULL ELSE now() END)`,
         [n.toString(16).padStart(64, '0'), adminId, usedAgo, expiresIn, draft],
       );
     const addEvent = (daysAgo: number) =>

@@ -182,6 +182,8 @@ describe('login stages (ticket 17)', () => {
     expect(MeResponseSchema.parse((await me(full)).body)).toEqual({
       stage: 'FULL',
       email: ADMIN.email,
+      loginMethod: 'PASSWORD_TOTP',
+      recoveryCodesLeft: 8,
     });
     const sessions = await pool.query('SELECT stage, expires_at - created_at AS ttl FROM sessions');
     expect(sessions.rows).toEqual([{ stage: 'FULL', ttl: expect.objectContaining({ days: 30 }) }]);
@@ -476,7 +478,7 @@ describe('login stages (ticket 17)', () => {
     const audit = await pool.query(
       `SELECT details FROM audit_logs WHERE event_type = 'auth.recovery_codes.confirmed'`,
     );
-    expect(audit.rows).toEqual([{ details: { revokedSessions: 1 } }]);
+    expect(audit.rows).toEqual([{ details: { revokedSessions: 1, saved: false, renewal: null } }]);
   });
 
   it('does not finish a login whose session expires during the last step', async () => {
