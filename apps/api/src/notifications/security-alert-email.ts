@@ -24,7 +24,7 @@ const MESSAGES: Record<
         intro:
           'Po podaniu poprawnego hasła kilka razy wpisano błędny kod, więc próba logowania została przerwana.',
         advice:
-          'Jeśli to nie Ty, ktoś zna Twoje hasło. Zaloguj się, w Ustawieniach › Bezpieczeństwo wyloguj wszystkie urządzenia i zadbaj o zmianę hasła.',
+          'Jeśli to nie Ty, zaloguj się do panelu i zmień hasło w Ustawieniach › Bezpieczeństwo › Hasło. Po zmianie hasła wszystkie pozostałe sesje zostaną zakończone.',
       },
       RECOVERY_CODE_LOGIN: {
         subject: 'Logowanie do panelu kodem odzyskiwania',
@@ -47,6 +47,13 @@ const MESSAGES: Record<
         advice:
           'Jeśli to nie Ty, zaloguj się, wyloguj wszystkie urządzenia i wygeneruj kody ponownie.',
       },
+      PASSWORD_CHANGED: {
+        subject: 'Zmieniono hasło do panelu',
+        intro:
+          'Hasło do panelu zostało zmienione w Ustawieniach. Pozostałe urządzenia zostały wylogowane.',
+        advice:
+          'Jeśli to nie Ty, skontaktuj się od razu z osobą, która utrzymuje dla Ciebie panel.',
+      },
     },
   },
   en: {
@@ -58,7 +65,7 @@ const MESSAGES: Record<
         intro:
           'The correct password was entered, followed by several wrong codes, so the login attempt was stopped.',
         advice:
-          'If this was not you, someone knows your password. Sign in, log out everywhere under Settings › Security and arrange a password change.',
+          'If this was not you, sign in to the panel and change the password under Settings › Security › Password. All other sessions end after the change.',
       },
       RECOVERY_CODE_LOGIN: {
         subject: 'Sign-in to the admin panel with a recovery code',
@@ -79,6 +86,13 @@ const MESSAGES: Record<
         intro:
           'A new set of recovery codes was saved for the admin panel. The previous codes no longer work.',
         advice: 'If this was not you, sign in, log out everywhere and generate the codes again.',
+      },
+      PASSWORD_CHANGED: {
+        subject: 'The admin panel password was changed',
+        intro:
+          'The password of the admin panel was changed in the settings. All other devices were logged out.',
+        advice:
+          'If this was not you, contact the person who maintains the panel for you right away.',
       },
     },
   },

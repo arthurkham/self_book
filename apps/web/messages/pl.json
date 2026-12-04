@@ -596,6 +596,17 @@
       }
     },
     "security": {
+      "password": {
+        "title": "Hasło",
+        "hint": "Zmień hasło, którym logujesz się do panelu. Wszystkie pozostałe urządzenia zostaną wylogowane, to pozostanie zalogowane.",
+        "currentPassword": "Obecne hasło",
+        "passwordRequired": "Wpisz obecne hasło.",
+        "wrongPassword": "Nieprawidłowe hasło.",
+        "newPassword": "Nowe hasło",
+        "repeat": "Powtórz nowe hasło",
+        "submit": "Zmień hasło",
+        "saved": "Hasło zostało zmienione. Pozostałe urządzenia zostały wylogowane."
+      },
       "sessions": {
         "title": "Zalogowane urządzenia",
         "hint": "Kończy dostęp na każdym telefonie i komputerze, także na tym. Użyj, gdy urządzenie zginęło lub logowano się na takim, któremu nie ufasz.",

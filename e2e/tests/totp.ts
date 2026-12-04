@@ -28,6 +28,14 @@ export function saveCredentials(secret: string, password: string): void {
   writeFileSync(TOTP_FILE, JSON.stringify(state));
 }
 
+/**
+ * Records a password the admin has now. Call it only after a login with that password went
+ * through: the file is what every later test logs in with. The secret and the last step stay.
+ */
+export function savePassword(password: string): void {
+  writeFileSync(TOTP_FILE, JSON.stringify({ ...load(), password }));
+}
+
 /** The password the admin has after the setup project. */
 export function adminPassword(): string {
   return load().password;

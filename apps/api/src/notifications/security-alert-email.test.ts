@@ -21,10 +21,30 @@ describe('securityAlertEmail', () => {
     expect(email.text).toContain('Czas: ');
   });
 
+  // The wording tells what to do: change the password in the settings (ticket 18, PR 3a).
+  it('tells where to change the password after a stopped login, in both languages', () => {
+    const en = securityAlertEmail(event, salon('en'), 'https://studio.example');
+    expect(en.text).toContain('Settings › Security › Password');
+    expect(en.text).toContain('All other sessions end after the change.');
+    const pl = securityAlertEmail(event, salon('pl'), 'https://studio.example');
+    expect(pl.text).toContain('Ustawieniach › Bezpieczeństwo › Hasło');
+    expect(pl.text).toContain('wszystkie pozostałe sesje zostaną zakończone');
+  });
+
+  it('sends the password-change alert in the admin language, pointing at the maintainer', () => {
+    const changed = { ...event, kind: 'PASSWORD_CHANGED' as const };
+    const pl = securityAlertEmail(changed, salon('pl'), 'https://studio.example');
+    expect(pl.subject).toBe('Zmieniono hasło do panelu — Studio Anna');
+    expect(pl.text).toContain('osobą, która utrzymuje dla Ciebie panel');
+    const en = securityAlertEmail(changed, salon('en'), 'https://studio.example');
+    expect(en.text).toContain('contact the person who maintains the panel');
+  });
+
   it.each([
     ['RECOVERY_CODE_LOGIN', 'Sign-in to the admin panel with a recovery code'],
     ['AUTHENTICATOR_REPLACED', 'The authenticator app was changed'],
     ['RECOVERY_CODES_REISSUED', 'New recovery codes were generated'],
+    ['PASSWORD_CHANGED', 'The admin panel password was changed'],
   ] as const)('has its own subject for %s', (kind, subject) => {
     const email = securityAlertEmail({ ...event, kind }, salon('en'), 'https://studio.example');
     expect(email.subject).toBe(`${subject} — Studio Anna`);

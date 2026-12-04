@@ -28,11 +28,19 @@ Four pull requests, in this order, each from `dev` after the previous one is mer
 - [x] Limits for codes and for re-checks in an open session; wrong checks in an open panel close the session
 - [x] `SECURITY_ALERT_EMAIL` and alerts for recovery-code login, new authenticator and confirmed re-issue
 
-## PR 3: password
+## PR 3a: password change
 
-- [ ] Changing the password in the settings (rules of ticket 17, current password), with the re-checks of PR 2; alert, and its wording in the closed-login alert
+- [x] Changing the password in the settings (rules of ticket 17, current password), with the re-checks of PR 2; the other sessions are revoked and this one gets a new `sid` that keeps the login's absolute expiry; a draft of a new authenticator is dropped
+- [x] Alert `PASSWORD_CHANGED` to the login email, and the new wording of the closed-login alert (change the password under Settings › Security › Password)
+
+## PR 3b: password reset by email
+
 - [ ] Reset by email: generic answer, token issued by the worker, 15 minutes, single use, revokes all sessions
 - [ ] Reset limits: parallel requests create one email within the pause; a repeated public request does not void a valid link
+- [ ] The password change in the settings closes an open reset request (`VOIDED`) and records it in `auth.password.changed` (`closedResetRequest`)
+- [ ] Both races after a password change in the settings: if the change finished first, a queued job no longer issues a token, and a link already delivered is refused (a `VOIDED` row alone is not enough)
+- [ ] The `PASSWORD_CHANGED` email gets the "Nie pamiętam hasła" advice together with the link on the login page
+- [ ] The delivery of `PASSWORD_RESET` is recorded as `auth.security_alert.sent` with the role `LOGIN`; refusals go to the technical log
 
 ## PR 4: login email
 
