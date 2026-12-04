@@ -68,6 +68,7 @@ Revokes every session of the account, the current one and unfinished ones includ
 - `audit_logs`: event type, time, user id if known, target type and id, IP, User-Agent (at most 512 characters) and a few technical fields fixed per event type. Never emails, names, phones, block reasons, codes or tokens. A login with an unknown email has no user id.
 - An event of a state change is written in its transaction. An event without one (a refused password) is written on its own; a failed write is logged and does not change the answer.
 - Rate-limited (`429`) requests are not audited. Neither is the housekeeping of sessions: replacing the previous session of a browser at login and deleting expired ones. A right password is recorded (`auth.login.password_accepted`) apart from a completed login (`auth.login.succeeded`).
+- Sent security alerts are recorded too, with the event they were about.
 - Events are kept 90 days from the time they happened; backup copies expire with the backups. No viewer before R2.
 
 ### Cleanup
@@ -85,6 +86,8 @@ The pg-boss job `maintenance.cleanup` runs hourly and deletes expired sessions (
 
 - Written in the admin language. Closing a session during a re-check in an open panel is audited, not emailed.
 - Alerts never block the protective action. The job is published in the action's transaction inside a savepoint; if that fails, the action still commits and the miss is logged with the audit event id. The job carries ids, not addresses; the recipient is read when the email is sent.
+- The limit on closed-login alerts counts emails, so it is applied at delivery: every closed login queues a job, and the worker skips it if an alert of that kind was accepted by SMTP in the last 15 minutes (recorded as `auth.security_alert.sent`). Alerts waiting out a mail outage therefore end in one email. One worker takes one job at a time (single API instance).
+- SMTP errors name the recipient and pg-boss stores what a worker throws, so the worker logs the safe fields (class, error and SMTP codes, stack, event id) and throws an error that carries only the event id.
 - Delivery is retried for about a day (30 retries, pauses doubling from 30 s to at most 1 h); giving up is logged with the event id, and a configured mailer with failed alert jobs shows as degraded in health. The daily retry applies to alerts only; emails with links follow their own deadlines.
 - `SECURITY_ALERT_EMAIL` arrives with the first alert addressed to it and is optional until production, where ticket 21 requires it.
 

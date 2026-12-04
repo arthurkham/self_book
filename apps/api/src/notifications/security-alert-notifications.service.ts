@@ -2,9 +2,11 @@ import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
 import type { JobWithMetadata } from 'pg-boss';
 
+import { AuditService } from '../audit/audit.service';
 import { ENV, type Env } from '../config/env';
 import { DB, type Database } from '../db/db.module';
 import { users } from '../db/schema';
+import { describeError } from '../logging/safe-error';
 import { MailerService } from '../mailer/mailer.service';
 import { SECURITY_ALERT, type SecurityAlertEvent } from '../queue/events';
 import { QueueService } from '../queue/queue.service';
@@ -19,6 +21,14 @@ export const SECURITY_ALERT_QUEUE = 'email.security-alert';
  */
 export const SECURITY_ALERT_RETRY_LIMIT = 30;
 export const SECURITY_ALERT_MAX_DELAY_FACTOR = 120;
+
+/**
+ * At most one email of a kind per account in this time, counted from the last one SMTP accepted,
+ * so alerts piled up during an outage do not arrive all at once (ADR-0005).
+ */
+export const SECURITY_ALERT_MIN_INTERVAL_MS: Partial<Record<SecurityAlertEvent['kind'], number>> = {
+  LOGIN_SESSION_CLOSED: 15 * 60_000,
+};
 
 export interface SecurityAlertJob {
   data: SecurityAlertEvent;
@@ -40,6 +50,7 @@ export class SecurityAlertNotificationsService implements OnModuleInit {
     private readonly queue: QueueService,
     private readonly mailer: MailerService,
     private readonly salon: SalonSettingsService,
+    private readonly audit: AuditService,
   ) {}
 
   onModuleInit(): void {
@@ -51,6 +62,7 @@ export class SecurityAlertNotificationsService implements OnModuleInit {
         retryDelayMax: this.env.JOB_RETRY_DELAY_SECONDS * SECURITY_ALERT_MAX_DELAY_FACTOR,
       });
       await boss.subscribe(SECURITY_ALERT, SECURITY_ALERT_QUEUE);
+      // One worker taking one job at a time: the check of the send interval cannot race itself.
       // No explicit type argument: `includeMetadata` must be inferred to type `retryCount`.
       await boss.work(
         SECURITY_ALERT_QUEUE,
@@ -62,7 +74,10 @@ export class SecurityAlertNotificationsService implements OnModuleInit {
     });
   }
 
-  /** One attempt; throwing makes the queue retry. */
+  /**
+   * One attempt; throwing makes the queue retry. The queue stores what is thrown (`job.output`),
+   * and SMTP errors name the recipient: the original is logged safely, a bare error is thrown.
+   */
   async deliver(job: SecurityAlertJob): Promise<void> {
     const { eventId } = job.data;
     if (!this.mailer.isConfigured) {
@@ -71,12 +86,14 @@ export class SecurityAlertNotificationsService implements OnModuleInit {
     }
     try {
       await this.send(job.data);
+      return;
     } catch (err) {
-      if (job.retryCount >= job.retryLimit) {
-        this.logger.error(`Security alert not delivered, giving up (event ${eventId})`);
-      }
-      throw err;
+      const outcome = job.retryCount >= job.retryLimit ? 'giving up' : 'will retry';
+      const failure = `Security alert not delivered, ${outcome} (event ${eventId})`;
+      this.logger.error(describeError(failure, err));
     }
+    // Thrown outside the `catch` on purpose: a `cause` would be stored with the job too.
+    throw new Error(`Security alert not delivered (event ${eventId})`);
   }
 
   private async send(event: SecurityAlertEvent): Promise<void> {
@@ -89,8 +106,21 @@ export class SecurityAlertNotificationsService implements OnModuleInit {
       this.logger.warn(`Security alert skipped: no such account (event ${event.eventId})`);
       return;
     }
+    const interval = SECURITY_ALERT_MIN_INTERVAL_MS[event.kind];
+    if (interval && (await this.audit.alertSentWithin(event.userId, event.kind, interval))) {
+      this.logger.log(`Security alert skipped: one was sent recently (event ${event.eventId})`);
+      return;
+    }
     const email = securityAlertEmail(event, await this.salon.get(), this.env.APP_ORIGIN);
     await this.mailer.send({ to: user.email, ...email });
     this.logger.log(`Security alert sent (event ${event.eventId})`);
+    // After the send, and never failing the job: a retry would email the same alert again.
+    await this.audit.recordAlone({
+      type: 'auth.security_alert.sent',
+      userId: event.userId,
+      meta: { ip: null, userAgent: null },
+      target: { type: 'audit_log', id: event.eventId },
+      details: { kind: event.kind },
+    });
   }
 }

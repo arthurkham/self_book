@@ -1,6 +1,7 @@
 import type { LoginStage } from '@selfbook/contracts';
 
 import type { RequestMeta } from '../common/request-meta';
+import type { SecurityAlertEvent } from '../queue/events';
 
 type Target<T extends string> = { type: T; id: string };
 
@@ -21,7 +22,18 @@ export type AuditEvent =
   | { type: 'auth.login_session.closed'; details: { reason: 'WRONG_CODES'; alertQueued: boolean } }
   | { type: 'auth.password.changed'; details: { source: 'FIRST_LOGIN'; revokedSessions: number } }
   | { type: 'auth.recovery_codes.issued'; target: Target<'recovery_code_batch'> }
-  | { type: 'auth.recovery_codes.confirmed'; target: Target<'recovery_code_batch'> }
+  /** `revokedSessions`: other logins that waited for the same step and were deleted. */
+  | {
+      type: 'auth.recovery_codes.confirmed';
+      target: Target<'recovery_code_batch'>;
+      details: { revokedSessions: number };
+    }
+  /** A security alert email was accepted by SMTP; the target is the event it was about. */
+  | {
+      type: 'auth.security_alert.sent';
+      target: Target<'audit_log'>;
+      details: { kind: SecurityAlertEvent['kind'] };
+    }
   | {
       type: 'auth.sessions.revoked';
       details: { reason: 'LOGOUT' | 'LOGOUT_ALL'; revokedSessions: number };

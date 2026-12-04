@@ -473,6 +473,10 @@ describe('login stages (ticket 17)', () => {
     expect((await post('/recovery-codes', other)).status).toBe(401);
     const stored = await pool.query('SELECT DISTINCT batch_id FROM recovery_codes');
     expect(stored.rows).toEqual([{ batch_id: batchId }]);
+    const audit = await pool.query(
+      `SELECT details FROM audit_logs WHERE event_type = 'auth.recovery_codes.confirmed'`,
+    );
+    expect(audit.rows).toEqual([{ details: { revokedSessions: 1 } }]);
   });
 
   it('does not finish a login whose session expires during the last step', async () => {

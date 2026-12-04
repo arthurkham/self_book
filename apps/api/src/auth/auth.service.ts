@@ -39,9 +39,6 @@ import {
 import { generateTotpSecret, matchTotpStep, totpUri } from './totp';
 import { TOTP_SESSION_FAILURE_LIMIT, TotpLimits } from './totp-limits';
 
-/** A series of closed logins sends at most one alert email in this time (ADR-0005). */
-export const LOGIN_CLOSED_ALERT_INTERVAL_MS = 15 * 60_000;
-
 /** Result of a step: the stage the session is in now, and a new session when it became `FULL`. */
 export interface StepResult {
   stage: LoginStage;
@@ -361,12 +358,13 @@ export class AuthService {
         'RECOVERY_CODES',
       );
       if (!session) throw unauthenticated();
-      await this.sessions.revokeStage(tx, auth.userId, 'RECOVERY_CODES');
+      const revokedSessions = await this.sessions.revokeStage(tx, auth.userId, 'RECOVERY_CODES');
       await this.audit.record(tx, {
         type: 'auth.recovery_codes.confirmed',
         userId: auth.userId,
         meta,
         target: { type: 'recovery_code_batch', id: batchId },
+        details: { revokedSessions },
       });
       await this.recordLogin(tx, auth.userId, 'RECOVERY_CODES', meta);
       return { stage: 'FULL' as const, session };
@@ -427,19 +425,13 @@ export class AuthService {
   private async closeLoginSession(tx: Tx, auth: AuthContext, meta: RequestMeta): Promise<void> {
     await this.sessions.revoke(auth.sessionIdHash, tx);
     const eventId = randomUUID();
-    const alreadyAlerted = await this.audit.loginClosedAlertQueued(
-      tx,
-      auth.userId,
-      LOGIN_CLOSED_ALERT_INTERVAL_MS,
-    );
-    const alertQueued =
-      !alreadyAlerted &&
-      (await this.alerts.publish(tx, {
-        eventId,
-        kind: 'LOGIN_SESSION_CLOSED',
-        userId: auth.userId,
-        occurredAt: new Date().toISOString(),
-      }));
+    // Every closed login queues an alert; how often one is emailed is decided at delivery.
+    const alertQueued = await this.alerts.publish(tx, {
+      eventId,
+      kind: 'LOGIN_SESSION_CLOSED',
+      userId: auth.userId,
+      occurredAt: new Date().toISOString(),
+    });
     await this.audit.record(tx, {
       id: eventId,
       type: 'auth.login_session.closed',

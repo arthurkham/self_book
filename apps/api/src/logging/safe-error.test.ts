@@ -54,6 +54,18 @@ describe('safe error logging (ticket 15b)', () => {
     );
   });
 
+  it('keeps the codes of an SMTP error and nothing that names the recipient', () => {
+    const err = Object.assign(new Error('550 <anna@example.com>: Recipient rejected'), {
+      code: 'EAUTH',
+      responseCode: 550,
+      response: '550 <anna@example.com>: Recipient rejected',
+      rejected: ['anna@example.com'],
+    });
+    const line = describeError('Not sent', err);
+    expect(line).toMatch(/^Not sent: Error \(code EAUTH, SMTP 550\)\n/);
+    expect(line).not.toContain('anna@example.com');
+  });
+
   it('handles values that are not errors', () => {
     expect(describeError('Unhandled error', 'anna@example.com')).toBe('Unhandled error: string');
     expect(describeError('Unhandled error', null)).toBe('Unhandled error: null');

@@ -181,9 +181,13 @@ export class SessionService {
     });
   }
 
-  /** Revokes the user's sessions that are in `stage`. */
-  async revokeStage(tx: Db, userId: string, stage: UnfinishedStage): Promise<void> {
-    await tx.delete(sessions).where(and(eq(sessions.userId, userId), eq(sessions.stage, stage)));
+  /** Revokes the user's sessions that are in `stage`. Returns how many were deleted. */
+  async revokeStage(tx: Db, userId: string, stage: UnfinishedStage): Promise<number> {
+    const deleted = await tx
+      .delete(sessions)
+      .where(and(eq(sessions.userId, userId), eq(sessions.stage, stage)))
+      .returning({ idHash: sessions.idHash });
+    return deleted.length;
   }
 
   /**

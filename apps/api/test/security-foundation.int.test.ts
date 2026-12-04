@@ -57,6 +57,20 @@ describe('security foundation (ticket 18)', () => {
       )
     ).rows;
   const alerts = () => smtp.messages.filter((m) => m.subject?.startsWith(ALERT_SUBJECT));
+  const alertJobs = async () =>
+    (
+      await pool.query('SELECT state, output::text AS output FROM pgboss.job WHERE name = $1', [
+        SECURITY_ALERT_QUEUE,
+      ])
+    ).rows;
+  /** Waits until `n` alert jobs exist and all of them are done. */
+  const alertJobsDone = (n: number) =>
+    vi.waitFor(
+      async () => {
+        expect((await alertJobs()).map((j) => j.state)).toEqual(Array(n).fill('completed'));
+      },
+      { timeout: 40_000, interval: 250 },
+    );
 
   /** Logs in with the password and sends five wrong codes; returns the answer to the fifth. */
   async function closeLogin(): Promise<request.Response> {
@@ -172,18 +186,54 @@ describe('security foundation (ticket 18)', () => {
     it('sends one email in 15 minutes and records every closed login', async () => {
       await closeLogin();
       await closeLogin();
-      await smtp.waitFor((m) => m.subject?.startsWith(ALERT_SUBJECT) ?? false);
-      expect((await events('auth.login_session.closed')).map((r) => r.details.alertQueued)).toEqual(
-        [true, false],
-      );
+      await alertJobsDone(2);
+      expect(alerts()).toHaveLength(1);
+      expect(await events('auth.login_session.closed')).toHaveLength(2);
+      expect((await events('auth.security_alert.sent')).map((r) => r.details)).toEqual([
+        { kind: 'LOGIN_SESSION_CLOSED' },
+      ]);
 
-      // Counted from the last email sent, not from the last closed login.
+      // Counted from the last email sent.
       await pool.query(
         `UPDATE audit_logs SET occurred_at = occurred_at - interval '16 minutes'
-          WHERE details @> '{"alertQueued": true}'`,
+          WHERE event_type = 'auth.security_alert.sent'`,
       );
       await closeLogin();
-      await vi.waitFor(() => expect(alerts()).toHaveLength(2), { timeout: 15_000 });
+      await alertJobsDone(3);
+      expect(alerts()).toHaveLength(2);
+    });
+
+    it('sends one email when the mail server comes back to several waiting alerts', async () => {
+      smtp.failNext(1_000);
+      await closeLogin();
+      await closeLogin();
+      await vi.waitFor(() => expect(smtp.refused).toBeGreaterThanOrEqual(2), { timeout: 20_000 });
+      expect(await events('auth.security_alert.sent')).toHaveLength(0);
+
+      smtp.failNext(0);
+      await alertJobsDone(2);
+      expect(alerts()).toHaveLength(1);
+      expect(await events('auth.security_alert.sent')).toHaveLength(1);
+    }, 60_000);
+
+    it('keeps the address of a rejected recipient out of the queue and the log', async () => {
+      const error = vi.spyOn(Logger.prototype, 'error');
+      smtp.rejectNextRecipient(1_000);
+      await closeLogin();
+      const [closed] = await events('auth.login_session.closed');
+
+      await vi.waitFor(
+        async () => {
+          const [job] = await alertJobs();
+          expect(job?.output).toContain(closed.id);
+        },
+        { timeout: 20_000 },
+      );
+      expect((await alertJobs())[0].output).not.toContain(TEST_ADMIN.email);
+      const logged = error.mock.calls.join('\n');
+      expect(logged).toContain('SMTP 450');
+      expect(logged).not.toContain(TEST_ADMIN.email);
+      smtp.rejectNextRecipient(0);
     });
 
     it('still closes the login when the alert cannot be queued', async () => {
@@ -232,8 +282,8 @@ describe('security foundation (ticket 18)', () => {
           retryCount: SECURITY_ALERT_RETRY_LIMIT,
           retryLimit: SECURITY_ALERT_RETRY_LIMIT,
         }),
-      ).rejects.toThrow();
-      expect(error.mock.calls.join('\n')).toContain(eventId);
+      ).rejects.toThrow(`Security alert not delivered (event ${eventId})`);
+      expect(error.mock.calls.join('\n')).toContain(`giving up (event ${eventId})`);
     });
   });
 

@@ -4,12 +4,13 @@ import { and, asc, eq, gt, inArray, lt, sql } from 'drizzle-orm';
 import { DB, type Database } from '../db/db.module';
 import { auditLogs } from '../db/schema';
 import { describeError } from '../logging/safe-error';
+import type { SecurityAlertEvent } from '../queue/events';
 import type { AuditEntry } from './audit-events';
 
 /** Events are kept this long after they happened (ADR-0005). */
 export const AUDIT_RETENTION_MS = 90 * 24 * 60 * 60_000;
 
-type AuditDb = Pick<Database, 'insert' | 'select'>;
+type AuditDb = Pick<Database, 'insert'>;
 
 /** Writes, queries and expires `audit_logs`. Nothing reads them in the UI before R2. */
 @Injectable()
@@ -44,17 +45,21 @@ export class AuditService {
     }
   }
 
-  /** Whether a closed login of the user already queued an alert within the last `withinMs`. */
-  async loginClosedAlertQueued(db: AuditDb, userId: string, withinMs: number): Promise<boolean> {
-    const rows = await db
+  /** Whether an alert of this kind was emailed to the user within the last `withinMs`. */
+  async alertSentWithin(
+    userId: string,
+    kind: SecurityAlertEvent['kind'],
+    withinMs: number,
+  ): Promise<boolean> {
+    const rows = await this.db
       .select({ id: auditLogs.id })
       .from(auditLogs)
       .where(
         and(
           eq(auditLogs.userId, userId),
-          eq(auditLogs.eventType, 'auth.login_session.closed'),
+          eq(auditLogs.eventType, 'auth.security_alert.sent'),
           gt(auditLogs.occurredAt, sql`now() - make_interval(secs => ${withinMs / 1_000})`),
-          sql`${auditLogs.details} @> '{"alertQueued": true}'::jsonb`,
+          sql`${auditLogs.details} ->> 'kind' = ${kind}`,
         ),
       )
       .limit(1);
