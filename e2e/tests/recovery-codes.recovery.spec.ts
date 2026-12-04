@@ -12,10 +12,13 @@ import { adminPassword, nextTotpCode, saveCredentials } from './totp';
 // The lost-phone path (ticket 18, ADR-0005): new recovery codes, a login with one of them, a new
 // authenticator, a new set, and a regular login with the new app. Runs in the `recovery` project,
 // after `final`: logging in with a recovery code revokes every other session, and the admin's
-// authenticator changes. No trace or screenshot, and a failed test leaves a blank page for the
-// error snapshot: they would hold the codes and the secret.
+// authenticator changes. No trace or screenshot, the raw results stay in `test-results-private/`
+// (never uploaded) and a failed test leaves a blank page: they would hold the codes and the secret.
 test.describe('recovery codes and a new authenticator', { tag: '@auth' }, () => {
   test.skip(!!DEMO_TOTP_SECRET, "would replace the demo admin's authenticator");
+  // Four TOTP codes are used one after another and the API rejects a replayed step, so each wait
+  // for the next 30 s window (nextTotpCode) can take up to 30 s: the scenario needs about 60 s.
+  test.setTimeout(120_000);
   test.use({ storageState: { cookies: [], origins: [] } });
   test.afterEach(async ({ page }, testInfo) => blankPageOnFailure(page, testInfo));
 

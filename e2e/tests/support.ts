@@ -128,7 +128,9 @@ export async function expectNavigation(
 
 /**
  * On a failed test, empties the page before Playwright snapshots it for `error-context.md`: the
- * screens of these tests show recovery codes and TOTP keys, which must not reach CI artifacts.
+ * screens of these tests show recovery codes and TOTP keys. This covers the snapshot taken after
+ * the hooks; the one a failing `expect` stores earlier is kept out of CI by the private output
+ * directory of these projects (playwright.config.ts).
  */
 export async function blankPageOnFailure(page: Page, testInfo: TestInfo): Promise<void> {
   if (testInfo.status !== testInfo.expectedStatus) await page.goto('about:blank');
