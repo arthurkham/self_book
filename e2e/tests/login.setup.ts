@@ -30,9 +30,16 @@ async function firstLogin(page: Page): Promise<void> {
   await page.goto('/admin/calendar');
   await expect(page).toHaveURL(/\/admin\/setup/);
 
-  // Step 3: recovery codes.
-  await page.getByRole('button', { name: 'Wygeneruj kody' }).click();
-  await expect(page.getByRole('list', { name: 'Kody odzyskiwania' }).locator('li')).toHaveCount(8);
+  // Step 3: recovery codes. A reload loses the shown set; the screen then warns that a new one
+  // cancels it.
+  const generate = page.getByRole('button', { name: 'Wygeneruj kody' });
+  const codes = page.getByRole('list', { name: 'Kody odzyskiwania' }).locator('li');
+  await generate.click();
+  await expect(codes).toHaveCount(8);
+  await page.reload();
+  await expect(page.getByText('Nowy zestaw unieważnia kody odzyskiwania')).toBeVisible();
+  await generate.click();
+  await expect(codes).toHaveCount(8);
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Pobierz .txt' }).click();
   const file = await readFile(await (await download).path(), 'utf8');

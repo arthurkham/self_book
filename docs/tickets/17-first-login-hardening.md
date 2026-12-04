@@ -43,7 +43,7 @@ Design: [ADR-0004](../adr/0004-login-stages-and-totp.md), spec §2.2, §2.3, §9
 ### UI
 
 - [x] `/admin/login`: password, then "code from the app" when the stage is `TOTP_VERIFY`
-- [x] `/admin/setup`: step 1 new password (twice), step 2 QR + manual key + code, step 3 recovery codes (copy, download `.txt` with salon name, login email and date, an "I saved the codes" checkbox before finishing, "Get a new set" while the codes are on screen (after a reload the button is "Generate codes", which also replaces the previous set, but the screen does not warn about it)), "Log out" on every step; admin UI kit, admin language, 360 px
+- [x] `/admin/setup`: step 1 new password (twice), step 2 QR + manual key + code, step 3 recovery codes (copy, download `.txt` with salon name, login email and date, an "I saved the codes" checkbox before finishing, "Get a new set" while the codes are on screen; after a reload the button is "Generate codes", under a warning that a new set cancels the saved ones), "Log out" on every step; admin UI kit, admin language, 360 px
 - [x] One stage → screen table (`lib/login-stage.ts`) used by the server pages and the client forms; `429` keeps the step and shows the limit message
 
 ### Dev, demo, E2E
