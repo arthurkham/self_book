@@ -16,7 +16,8 @@ const FILE_NAME = 'selfbook-recovery-codes.txt';
 
 /**
  * Recovery codes: generated on request, shown once (a reload loses them, so a new set replaces
- * the old one), copied or downloaded, marked as saved and then confirmed by their `batchId`.
+ * the old one, and the screen says so before generating), copied or downloaded, marked as saved
+ * and then confirmed by their `batchId`.
  */
 export function RecoveryStep() {
   const t = useTranslations('admin.setup.recovery');
@@ -131,9 +132,12 @@ export function RecoveryStep() {
           </Button>
         </>
       ) : (
-        <Button variant="primary" onClick={() => void generate()} disabled={pending}>
-          {t('generate')}
-        </Button>
+        <>
+          <Notice>{t('replaces')}</Notice>
+          <Button variant="primary" onClick={() => void generate()} disabled={pending}>
+            {t('generate')}
+          </Button>
+        </>
       )}
     </Stack>
   );

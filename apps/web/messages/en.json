@@ -566,6 +566,7 @@
         "intro": "Each code replaces the app once if you lose your phone. Keep them in a safe place.",
         "once": "The codes are shown only now. Generating a new set cancels the previous one.",
         "listLabel": "Recovery codes",
+        "replaces": "A new set cancels any recovery codes you saved earlier.",
         "generate": "Generate codes",
         "regenerate": "Get a new set",
         "copy": "Copy",

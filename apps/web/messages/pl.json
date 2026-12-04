@@ -566,6 +566,7 @@
         "intro": "Każdy kod jeden raz zastąpi aplikację, gdy stracisz telefon. Przechowuj je w bezpiecznym miejscu.",
         "once": "Kody widać tylko teraz. Nowy zestaw unieważnia poprzedni.",
         "listLabel": "Kody odzyskiwania",
+        "replaces": "Nowy zestaw unieważnia kody odzyskiwania zapisane wcześniej.",
         "generate": "Wygeneruj kody",
         "regenerate": "Pobierz nowy zestaw",
         "copy": "Kopiuj",
