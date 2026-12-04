@@ -1,4 +1,12 @@
-import { type APIRequestContext, expect, type Page, request } from '@playwright/test';
+import {
+  type APIRequestContext,
+  expect,
+  type Page,
+  request,
+  type Response,
+  test,
+  type TestInfo,
+} from '@playwright/test';
 
 import { STATE_FILE } from './auth-files';
 import { adminPassword, nextTotpCode } from './totp';
@@ -65,4 +73,63 @@ export async function waitForLanding(path: string, text: string): Promise<void> 
     })
     .toBe(true);
   await api.dispose();
+}
+
+/** Path and query of a URL, without Next's `_rsc` cache key. */
+function pathOf(url: string): string {
+  const u = new URL(url);
+  u.searchParams.delete('_rsc');
+  return `${u.pathname}${u.search}`;
+}
+
+/**
+ * Runs `action` and waits for the page to reach `expected`. If it does not, the error (and a test
+ * annotation) says which path the page is on instead and how the page and router requests on
+ * the way were answered: status, redirect target, redirected from. Paths only: no page content.
+ */
+export async function expectNavigation(
+  page: Page,
+  expected: RegExp,
+  action: () => Promise<void>,
+): Promise<void> {
+  const answers: string[] = [];
+  const record = (response: Response) => {
+    const req = response.request();
+    // Full page loads, and the router's own requests of client-side navigations (RSC).
+    if (!req.isNavigationRequest() && req.headers()['rsc'] !== '1') return;
+    const headers = response.headers();
+    const target =
+      headers['location'] ?? headers['x-nextjs-redirect'] ?? headers['x-action-redirect'];
+    const from = req.redirectedFrom();
+    answers.push(
+      [
+        `${response.status()} ${req.method()} ${pathOf(response.url())}`,
+        target ? `redirect → ${target}` : null,
+        from ? `redirected from ${pathOf(from.url())}` : null,
+      ]
+        .filter(Boolean)
+        .join(', '),
+    );
+  };
+  page.on('response', record);
+  try {
+    await action();
+    await expect(page).toHaveURL(expected);
+  } catch (err) {
+    const report = `expected path ${expected}, actual ${pathOf(page.url())}; answers: ${
+      answers.join(' | ') || 'none'
+    }`;
+    test.info().annotations.push({ type: 'navigation', description: report });
+    throw new Error(`Navigation failed: ${report}`, { cause: err });
+  } finally {
+    page.off('response', record);
+  }
+}
+
+/**
+ * On a failed test, empties the page before Playwright snapshots it for `error-context.md`: the
+ * screens of these tests show recovery codes and TOTP keys, which must not reach CI artifacts.
+ */
+export async function blankPageOnFailure(page: Page, testInfo: TestInfo): Promise<void> {
+  if (testInfo.status !== testInfo.expectedStatus) await page.goto('about:blank');
 }

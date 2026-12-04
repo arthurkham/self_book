@@ -6,7 +6,7 @@
 
 **Blocked by:** 17 (First-login hardening), 09 (Booking notifications)
 
-**Status:** in progress (PR 1 of 4)
+**Status:** in progress (PR 2 of 4)
 
 Design: [ADR-0005](../adr/0005-account-recovery-audit-and-alerts.md), spec §2.3–2.5.
 
@@ -22,11 +22,11 @@ Four pull requests, in this order, each from `dev` after the previous one is mer
 
 ## PR 2: second factor
 
-- [ ] Login with a recovery code instead of TOTP (stage `TOTP_VERIFY`); consumed codes cannot be reused, also by two parallel requests; revokes other sessions, alerts, shows the codes left
-- [ ] Replacing the authenticator; the last recovery code is enough to start it
-- [ ] Re-issuing recovery codes from the settings; confirming a saved set after a recovery-code login; a stale `batch_id` is refused; the wizard resumes after a lost session
-- [ ] Limits for codes and for re-checks in an open session; wrong checks in an open panel close the session
-- [ ] `SECURITY_ALERT_EMAIL` and alerts for recovery-code login, new authenticator and confirmed re-issue
+- [x] Login with a recovery code instead of TOTP (stage `TOTP_VERIFY`); consumed codes cannot be reused, also by two parallel requests; revokes other sessions, alerts, shows the codes left
+- [x] Replacing the authenticator; the last recovery code is enough to start it
+- [x] Re-issuing recovery codes from the settings; confirming a saved set after a recovery-code login; a stale `batch_id` is refused; the wizard resumes after a lost session
+- [x] Limits for codes and for re-checks in an open session; wrong checks in an open panel close the session
+- [x] `SECURITY_ALERT_EMAIL` and alerts for recovery-code login, new authenticator and confirmed re-issue
 
 ## PR 3: password
 

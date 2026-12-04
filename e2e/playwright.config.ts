@@ -31,7 +31,7 @@ export default defineConfig({
     { name: 'setup', testMatch: /login\.setup\.ts/, use: { trace: 'off', screenshot: 'off' } },
     {
       name: 'chromium',
-      testIgnore: /\.final\.spec\.ts/,
+      testIgnore: /\.(final|recovery)\.spec\.ts/,
       use: { ...devices['Desktop Chrome'], storageState: STATE_FILE },
       dependencies: ['setup'],
     },
@@ -41,6 +41,14 @@ export default defineConfig({
       testMatch: /\.final\.spec\.ts/,
       use: { ...devices['Desktop Chrome'] },
       dependencies: ['chromium'],
+    },
+    // The lost-phone path replaces the admin's authenticator and revokes every other session:
+    // it runs last. No trace or screenshot: they would hold the recovery codes and the secret.
+    {
+      name: 'recovery',
+      testMatch: /\.recovery\.spec\.ts/,
+      use: { ...devices['Desktop Chrome'], trace: 'off', screenshot: 'off' },
+      dependencies: ['final'],
     },
   ],
 });

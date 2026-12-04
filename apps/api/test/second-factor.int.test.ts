@@ -478,7 +478,7 @@ describe('second factor (ticket 18, PR 2)', () => {
         currentPassword: 'wrong wrong wrong',
         code: wrongCode,
       });
-      expect(errorOf(both).fields.map((f) => f.message)).toEqual(['WRONG_PASSWORD', 'WRONG_CODE']);
+      expect(errorOf(both).fields?.map((f) => f.message)).toEqual(['WRONG_PASSWORD', 'WRONG_CODE']);
       expect((await events('auth.recheck.rejected')).map((e) => e.details)).toEqual([
         { action: 'TOTP_REPLACE_START', wrong: ['TOTP'], failedRechecks: 1 },
         { action: 'TOTP_REPLACE_START', wrong: ['PASSWORD', 'TOTP'], failedRechecks: 2 },

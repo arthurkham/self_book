@@ -3,7 +3,13 @@ import { readFile } from 'node:fs/promises';
 import { expect, type Page, test as setup } from '@playwright/test';
 
 import { STATE_FILE } from './auth-files';
-import { ADMIN, DEMO_TOTP_SECRET, loginAsAdmin, submitPassword } from './support';
+import {
+  ADMIN,
+  blankPageOnFailure,
+  DEMO_TOTP_SECRET,
+  loginAsAdmin,
+  submitPassword,
+} from './support';
 import { nextTotpCode, saveCredentials } from './totp';
 
 /** The password the wizard sets on the empty E2E database (test-only). */
@@ -52,6 +58,9 @@ async function firstLogin(page: Page): Promise<void> {
   await finish.click();
   await expect(page).toHaveURL(/\/admin\/calendar/);
 }
+
+// The wizard shows the TOTP key and the recovery codes: keep them out of the error snapshot.
+setup.afterEach(async ({ page }, testInfo) => blankPageOnFailure(page, testInfo));
 
 setup('the admin signs in', { tag: '@auth' }, async ({ page }) => {
   if (DEMO_TOTP_SECRET) {

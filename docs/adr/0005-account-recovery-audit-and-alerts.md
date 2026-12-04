@@ -23,6 +23,8 @@ Ticket 18 lets the SUPER_ADMIN get back in after losing the password or the phon
 - Verification activates the new secret, voids the old one and the previous recovery codes, revokes the other sessions and moves the current session to `RECOVERY_CODES`, in one transaction. It is audited and sends one alert, at activation.
 - Re-issuing recovery codes from the settings starts with a code of the current authenticator, moves the current session to `RECOVERY_CODES` and records that a new set is owed. That requirement is stored apart from the session, so confirming the old `batch_id` cannot finish a re-issue. Other sessions are not revoked.
 - Both end the same way as on the first login (ADR-0004): save the new set, confirm its `batch_id`, get a new `FULL` session. If the session expires first, the next login returns to `RECOVERY_CODES`. The restriction starts only once the admin explicitly starts a replacement or a re-issue.
+- The owed renewal is stored on the user with the time it started (`recovery_codes_renewal_required_at`) and its reason. While it is owed, only a set created after that time can be confirmed: a set just shown by its `batch_id`, or a saved set under the rules above. Confirming clears it in the same transaction. The confirmed set of a re-issue sends the alert; the set that follows a new authenticator does not, because activation already did.
+- A confirmed new authenticator makes the session a TOTP login: the recovery-code banner ends, and a later replacement asks for a code of the new app again.
 
 ### Passwords
 
