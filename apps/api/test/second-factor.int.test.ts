@@ -280,6 +280,11 @@ describe('second factor (ticket 18, PR 2)', () => {
       // The login address was served at once; the contact is retried until SMTP takes it.
       await waitSentTo(SUBJECTS.RECOVERY_CODE_LOGIN, [SECURITY_CONTACT, TEST_ADMIN.email]);
       expect(smtp.refused).toBe(2);
+      // SMTP shows a mail before the worker records it: wait for both records.
+      await vi.waitFor(
+        async () => expect(await events('auth.security_alert.sent')).toHaveLength(2),
+        { timeout: 10_000 },
+      );
       const sent = await events('auth.security_alert.sent');
       expect(
         sent.map((r) => r.details).sort((a, b) => a.recipient.localeCompare(b.recipient)),
@@ -693,6 +698,34 @@ describe('second factor (ticket 18, PR 2)', () => {
       await post('/totp/verify', login, { code: nextTotpCode(app) });
       await saveNewSet(login);
       expect(await logins()).toEqual(['TOTP_VERIFY', 'RECOVERY_CODES']);
+    });
+
+    it('marks the owed renewal and the new set when the user lock is taken, not when the request starts', async () => {
+      await seedCodes();
+      const cookie = sessionCookieOf(await totpLogin());
+      let released = new Date(0);
+      const markRelease = async () => {
+        released = (await pool.query('SELECT clock_timestamp() AS t')).rows[0].t;
+      };
+      const [reissued] = await whileUserLocked(
+        [() => post('/recovery-codes/reissue', cookie, { code: nextTotpCode(app) })],
+        markRelease,
+      );
+      expect(stageOf(reissued!)).toBe('RECOVERY_CODES');
+      const owed = (await pool.query('SELECT recovery_codes_renewal_required_at AS t FROM users'))
+        .rows[0].t;
+      expect(owed.getTime()).toBeGreaterThan(released.getTime());
+
+      // A set issued while another change holds the lock stays newer than the renewal marked
+      // before it, so the set just shown can be confirmed.
+      const [issued] = await whileUserLocked([() => post('/recovery-codes', cookie)], markRelease);
+      const set = RecoveryCodesResponseSchema.parse(issued!.body);
+      const created = (await pool.query('SELECT min(created_at) AS t FROM recovery_codes')).rows[0]
+        .t;
+      expect(created.getTime()).toBeGreaterThan(released.getTime());
+      expect(created.getTime()).toBeGreaterThan(owed.getTime());
+      const done = await post('/recovery-codes/confirm', cookie, { batchId: set.batchId });
+      expect(stageOf(done)).toBe('FULL');
     });
 
     it('confirms a set generated after the request even if the session that saw it is gone', async () => {

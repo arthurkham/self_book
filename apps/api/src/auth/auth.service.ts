@@ -28,7 +28,12 @@ import {
 import { CLOCK, type Clock } from './clock';
 import { normalizePassword, passwordProblem } from './password-policy';
 import { PasswordService } from './password.service';
-import { currentCodeSet, recoveryCodesDone, recoveryCodesLeft } from './recovery-code-sets';
+import {
+  currentCodeSet,
+  recoveryCodesDone,
+  recoveryCodesLeft,
+  renewalClock,
+} from './recovery-code-sets';
 import { generateRecoveryCodes, normalizeRecoveryCode } from './recovery-codes';
 import {
   type Attempt,
@@ -425,9 +430,15 @@ export class AuthService {
     await withUserLock(this.db, auth.userId, async (tx) => {
       await this.requireOpenStep(tx, auth, 'RECOVERY_CODES');
       await tx.delete(recoveryCodes).where(eq(recoveryCodes.userId, auth.userId));
-      await tx
-        .insert(recoveryCodes)
-        .values(hashes.map((codeHash) => ({ userId: auth.userId, batchId, codeHash })));
+      await tx.insert(recoveryCodes).values(
+        hashes.map((codeHash) => ({
+          userId: auth.userId,
+          batchId,
+          codeHash,
+          // Same clock as the renewal mark (see renewalClock): taken under the user lock.
+          createdAt: renewalClock(),
+        })),
+      );
       // The session now owns the set it is about to show: only it can confirm it as "just shown".
       await tx
         .update(sessions)

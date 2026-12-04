@@ -14,6 +14,7 @@ import { recoveryCodes, sessions, users } from '../db/schema';
 import type { AuthContext } from './auth-context';
 import { draftExpired, SessionClosedException, unauthenticated } from './auth-errors';
 import { acceptTotpStep, type StepResult } from './auth.service';
+import { renewalClock } from './recovery-code-sets';
 import { CLOCK, type Clock } from './clock';
 import { PasswordService } from './password.service';
 import { RECHECK_SESSION_FAILURE_LIMIT, SecondFactorLimits } from './second-factor-limits';
@@ -139,7 +140,7 @@ export class AccountSecurityService {
           totpEnabledAt: new Date(now),
           totpLastStep: step,
           recoveryCodesConfirmedBatchId: null,
-          recoveryCodesRenewalRequiredAt: sql`now()`,
+          recoveryCodesRenewalRequiredAt: renewalClock(),
           recoveryCodesRenewalReason: 'NEW_AUTHENTICATOR',
         })
         .where(eq(users.id, auth.userId));
@@ -180,7 +181,7 @@ export class AccountSecurityService {
       await tx
         .update(users)
         .set({
-          recoveryCodesRenewalRequiredAt: sql`now()`,
+          recoveryCodesRenewalRequiredAt: renewalClock(),
           recoveryCodesRenewalReason: 'REISSUE',
         })
         .where(eq(users.id, auth.userId));

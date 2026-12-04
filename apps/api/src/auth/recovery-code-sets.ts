@@ -53,3 +53,14 @@ export async function recoveryCodesLeft(user: UserRow, db: Db): Promise<number |
   if (!set) return user.recoveryCodesWaivedAt ? null : 0;
   return set.unused;
 }
+
+/**
+ * The moment a renewal of the recovery codes becomes owed, taken when the statement runs with the
+ * user lock held. A set is compared against it by its own `created_at`, taken the same way: the
+ * order of those marks must be the order of the changes, which the lock decides. `now()` is the
+ * start of the transaction and can predate a long wait for the lock, so a set issued after a
+ * re-issue could look older than it.
+ */
+export function renewalClock() {
+  return sql`clock_timestamp()`;
+}
