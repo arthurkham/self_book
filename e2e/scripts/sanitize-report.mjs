@@ -3,30 +3,10 @@
 // keys, and a failing `expect` stores an ARIA snapshot of the page in the raw results, so those
 // results stay in `test-results-private/` and never leave the runner.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { stripVTControlCharacters } from 'node:util';
+import { safeMessage } from './safe-message.mjs';
 
 const RAW_REPORT = 'test-results-private/report.json';
 const SUMMARY = 'diagnostics/summary.json';
-const MAX_LINES = 8;
-const MAX_LINE_LENGTH = 300;
-
-/**
- * Keeps the matcher line and, for URL matchers only, the expected and received values. Other
- * received values (element text, field values) can hold secrets, and the call log is dropped.
- */
-export function safeMessage(message = '') {
-  const lines = stripVTControlCharacters(message).split('\n');
-  const urlMatcher = /toHaveURL/.test(lines[0] ?? '');
-  const kept = [];
-  for (const line of lines) {
-    if (/^\s*Call log:/.test(line)) break;
-    if (kept.length > 0 && !(urlMatcher && /^\s*(Expected|Received)\b/.test(line))) continue;
-    kept.push(line.slice(0, MAX_LINE_LENGTH));
-    if (kept.length === MAX_LINES) break;
-  }
-  return kept.join('\n');
-}
-
 function* tests(suite) {
   for (const spec of suite.specs ?? []) {
     for (const test of spec.tests ?? []) yield { spec, test };

@@ -49,8 +49,10 @@ async function firstLogin(page: Page): Promise<void> {
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Pobierz .txt' }).click();
   const file = await readFile(await (await download).path(), 'utf8');
-  expect(file).toContain(`Login: ${ADMIN.email}`);
-  expect(file).toMatch(/^Data: \d{4}-\d{2}-\d{2}$/m);
+  // Booleans on purpose: a failing `toContain` / `toMatch` would quote the whole file, which
+  // holds the recovery codes, into the error text.
+  expect(file.includes(`Login: ${ADMIN.email}`), 'the file names the login').toBe(true);
+  expect(/^Data: \d{4}-\d{2}-\d{2}$/m.test(file), 'the file has the date').toBe(true);
 
   const finish = page.getByRole('button', { name: 'Zakończ' });
   await expect(finish).toBeDisabled();

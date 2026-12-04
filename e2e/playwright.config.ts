@@ -24,10 +24,12 @@ export default defineConfig({
   retries: 0,
   timeout: 60_000,
   expect: { timeout: 10_000 },
-  // CI publishes only `diagnostics/summary.json` (e2e/scripts/sanitize-report.mjs): the HTML report
-  // would embed the raw results of `setup` and `recovery`.
+  // CI prints statuses and sanitized failures only (reporters/ci-reporter.mjs): the `list` and
+  // HTML reporters quote the full error text and attach the raw results of `setup` and `recovery`,
+  // and the Actions log is public. The raw JSON report stays private; CI publishes only
+  // `diagnostics/summary.json` (scripts/sanitize-report.mjs).
   reporter: process.env.CI
-    ? [['list'], ['json', { outputFile: PRIVATE_DIR + '/report.json' }]]
+    ? [['./reporters/ci-reporter.mjs'], ['json', { outputFile: PRIVATE_DIR + '/report.json' }]]
     : [['list'], ['html', { open: 'never' }]],
   use: {
     baseURL: process.env.E2E_BASE_URL ?? 'http://localhost:8090',
