@@ -23,6 +23,7 @@ import { z } from 'zod';
 
 import { RequirePermission } from '../auth/access.decorators';
 import { type AuthContext, CurrentAuth } from '../auth/auth-context';
+import { ReqMeta, type RequestMeta } from '../common/request-meta';
 import { ClientsService } from './clients.service';
 
 const IdSchema = z.uuid();
@@ -65,14 +66,19 @@ export class ClientsController {
     @Param('id', { schema: IdSchema }) id: string,
     @Body({ schema: ClientBlockInputSchema }) body: ClientBlockInput,
     @CurrentAuth() auth: AuthContext,
+    @ReqMeta() meta: RequestMeta,
   ): Promise<ClientCard> {
-    return this.clients.block(id, body.reason, auth.userId);
+    return this.clients.block(id, body.reason, auth.userId, meta);
   }
 
   @Post(':id/unblock')
   @RequirePermission(UPDATE)
   @HttpCode(HttpStatus.OK)
-  unblock(@Param('id', { schema: IdSchema }) id: string): Promise<ClientCard> {
-    return this.clients.unblock(id);
+  unblock(
+    @Param('id', { schema: IdSchema }) id: string,
+    @CurrentAuth() auth: AuthContext,
+    @ReqMeta() meta: RequestMeta,
+  ): Promise<ClientCard> {
+    return this.clients.unblock(id, auth.userId, meta);
   }
 }

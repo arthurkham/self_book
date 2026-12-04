@@ -131,6 +131,37 @@ export const sessions = pgTable(
 );
 
 /**
+ * Security events (spec §2.5, ADR-0005): who did what, from where. Never holds emails, names,
+ * phones, block reasons, codes or tokens. Rows are deleted 90 days after `occurred_at`.
+ */
+export const auditLogs = pgTable(
+  'audit_logs',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    /** Dotted name, e.g. `auth.login.succeeded`; the list lives in `audit/audit-events.ts`. */
+    eventType: text('event_type').notNull(),
+    occurredAt: timestamp('occurred_at', { withTimezone: true }).notNull().defaultNow(),
+    /** The account the event belongs to; null when unknown (login with an unknown email). */
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+    /** The affected object when it is not the account itself; both set or both null. */
+    targetType: text('target_type'),
+    targetId: uuid('target_id'),
+    ip: inet('ip'),
+    userAgent: text('user_agent'),
+    /** Technical fields of this event type only. */
+    details: jsonb('details').$type<Record<string, unknown>>().notNull().default({}),
+  },
+  (t) => [
+    index('audit_logs_occurred_at_idx').on(t.occurredAt),
+    index('audit_logs_user_id_occurred_at_idx').on(t.userId, t.occurredAt),
+    check('audit_logs_event_type_format', sql`${t.eventType} ~ '^[a-z_]+([.][a-z_]+)+$'`),
+    check('audit_logs_target_complete', sql`(${t.targetType} IS NULL) = (${t.targetId} IS NULL)`),
+    check('audit_logs_user_agent_length', sql`char_length(${t.userAgent}) <= 512`),
+    check('audit_logs_details_is_object', sql`jsonb_typeof(${t.details}) = 'object'`),
+  ],
+);
+
+/**
  * Business profile of a master (spec §2, §3). R1 has exactly one row, owned by the
  * SUPER_ADMIN; schedules and bookings will reference it. A user without a master
  * profile is hidden from the landing page and the booking calendar.

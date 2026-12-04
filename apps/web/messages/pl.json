@@ -21,7 +21,8 @@
       "signedInAs": "Zalogowano jako {email}",
       "logout": "Wyloguj się",
       "viewSite": "Zobacz stronę",
-      "account": "Konto"
+      "account": "Konto",
+      "security": "Bezpieczeństwo"
     },
     "nav": {
       "label": "Nawigacja panelu",
@@ -508,7 +509,8 @@
         "label": "Sekcje ustawień",
         "salon": "Profil salonu",
         "hours": "Godziny pracy",
-        "booking": "Rezerwacje"
+        "booking": "Rezerwacje",
+        "security": "Bezpieczeństwo"
       }
     },
     "menu": {
@@ -580,6 +582,16 @@
           "email": "Login: {email}",
           "date": "Data: {date}"
         }
+      }
+    },
+    "security": {
+      "sessions": {
+        "title": "Zalogowane urządzenia",
+        "hint": "Kończy dostęp na każdym telefonie i komputerze, także na tym. Użyj, gdy urządzenie zginęło lub logowano się na takim, któremu nie ufasz.",
+        "logoutEverywhere": "Wyloguj wszystkie urządzenia",
+        "confirmTitle": "Wylogować wszystkie urządzenia?",
+        "confirm": "Nastąpi wylogowanie na wszystkich urządzeniach, także na tym.",
+        "error": "Nie udało się wylogować. Spróbuj ponownie."
       }
     }
   },

@@ -28,3 +28,15 @@ export interface BookingRescheduledEvent {
    */
   version?: number;
 }
+
+/** A security event the account owner must hear about (ADR-0005). Payload: `SecurityAlertEvent`. */
+export const SECURITY_ALERT = 'security.alert';
+
+export interface SecurityAlertEvent {
+  /** Id of the `audit_logs` row, used to trace a delivery that failed. */
+  eventId: string;
+  kind: 'LOGIN_SESSION_CLOSED';
+  /** The recipient is looked up when the email is sent: no address in the job. */
+  userId: string;
+  occurredAt: string;
+}

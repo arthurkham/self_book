@@ -57,7 +57,7 @@ R1 is delivered in two milestones. M2 work starts only after a contract with the
 - First login forces, in this order and without skipping: password change → TOTP enrollment → recovery codes (ticket 17, [ADR-0004](../adr/0004-login-stages-and-totp.md)). The stage is derived from the user on every login, so an interrupted wizard continues where it stopped (§2.3).
 - **Password rules:** 12–256 Unicode code points after NFC normalization (as typed, before normalization, the API accepts up to 1024, both for a new password and at login); not the current password, not the login email or its part before `@` (case-insensitive), not in the common-password list of `@zxcvbn-ts/language-common` (MIT; its entries of 12+ characters, as shorter ones fail the length rule); no composition rules, no external breach lookups (NIST SP 800-63B). Hashes created before NFC normalization keep verifying until the next change. A changed password revokes the user's other sessions.
 - **TOTP:** RFC 6238, HMAC-SHA-1, 6 digits, 30-second step, 160-bit secret in Base32; the previous, current and next step are accepted, a step at or before the last accepted one is refused (replay). The `otpauth://` URI uses the salon name (or `selfbook`) as issuer and the login email as account. The QR code is drawn in the browser; the URI is never logged.
-- **Recovery codes:** 8 codes `xxxxx-xxxxx` (Crockford Base32, 50 bits), each hashed with Argon2id, shown once with copy / download `.txt` (salon name, login email, date and the codes); to finish, the user ticks "I saved the codes" and confirms the current set (`batch_id`). A new set replaces the previous one. Login with a recovery code and re-issuing codes from the settings: ticket 18.
+- **Recovery codes:** 8 codes `xxxxx-xxxxx` (Crockford Base32, 50 bits), each hashed with Argon2id, shown once with copy / download `.txt` (salon name, login email, date and the codes); to finish, the user ticks "I saved the codes" and confirms the current set (`batch_id`). A new set replaces the previous one. Login with a recovery code and re-issuing codes from the settings: §2.4 (ticket 18).
 - **Pre-configured admin for local, demo and E2E:** with `BOOTSTRAP_ADMIN_TOTP_SECRET` (Base32, 20 bytes) the bootstrap creates the admin with TOTP enabled, no forced password change and recovery codes waived. Allowed only with `APP_PROFILE` = `local`, `demo` or `e2e`; with another or no profile the API does not start. Production uses `APP_PROFILE=production` without the secret (ticket 21). `pnpm totp` and `./scripts/demo.sh totp [--qr]` print the current code.
 - The login email is never shown publicly: the salon's public contact email is a separate field and may not equal the login email (validated on save, §9.3). By default the login email also receives booking notifications (§5.5); that is delivery, not publication.
 
@@ -69,26 +69,46 @@ R1 is delivered in two milestones. M2 work starts only after a contract with the
 - New `sid` issued on login and after TOTP verification (session fixation protection).
 - **Login stages** (ticket 17): `sessions.stage` is `PASSWORD_CHANGE`, `TOTP_SETUP`, `RECOVERY_CODES`, `TOTP_VERIFY` or `FULL`. A session that is not `FULL` expires 15 minutes after the password check and reaches only the endpoints of its stage; every other endpoint answers `401 STAGE_REQUIRED` with the current stage. At login: `must_change_password` → `PASSWORD_CHANGE`; no TOTP yet → `TOTP_SETUP`; otherwise `TOTP_VERIFY`, then `RECOVERY_CODES` if the current set was never confirmed. Becoming `FULL` replaces the session with a new one (new `sid`, normal lifetime) in one transaction. Issuing a session, every step and every counted wrong code run under a lock of the user row and re-check the user and the session (stage, expiry, wrong-code limit) inside it. The TOTP code that confirms a new secret counts as the second factor of that session.
 - **TOTP limits:** 5 wrong codes delete the unfinished session; 10 attempts per IP and 20 wrong codes per user in 15 minutes across both TOTP endpoints (`429`). Attempts still in flight count against the user limit. The per-IP and per-user counters live in memory (single API instance) and reset on restart.
-- Auth API (`/api/auth`, contracts in `packages/contracts`): `POST /login`, `GET /me` (`{ stage }`, plus `email` when `FULL`), `POST /password`, `POST /totp/setup/start` (returns the same draft `otpauthUri` within a session), `POST /totp/setup`, `POST /totp/verify`, `POST /recovery-codes`, `POST /recovery-codes/confirm`, `POST /logout`. Errors: `STAGE_REQUIRED`, `INVALID_CODE`, `STALE_BATCH`, `429`. Responses that carry a secret or codes are `Cache-Control: no-store`.
+- Auth API (`/api/auth`, contracts in `packages/contracts`): `POST /login`, `GET /me` (`{ stage }`, plus `email` when `FULL`), `POST /password`, `POST /totp/setup/start` (returns the same draft `otpauthUri` within a session), `POST /totp/setup`, `POST /totp/verify`, `POST /recovery-codes`, `POST /recovery-codes/confirm`, `POST /logout`, `POST /logout-all` (any `FULL` session; revokes every session of the account). Errors: `STAGE_REQUIRED`, `INVALID_CODE`, `STALE_BATCH`, `429`. Responses that carry a secret or codes are `Cache-Control: no-store`.
 - Migration `0009` deleted all sessions: a session opened before ticket 17 cannot become `FULL` by default.
-- Revocation = delete row. All other sessions revoked on: password change, TOTP reset, recovery-code login, Break-Glass.
+- Revocation = delete row. All other sessions revoked on: password change, authenticator replacement, recovery-code login. **All** sessions revoked on: password reset, confirmed login email change, "Log out everywhere", Break-Glass.
+- Expired sessions (absolute or idle) are deleted by an hourly pg-boss job in bounded batches ([ADR-0005](../adr/0005-account-recovery-audit-and-alerts.md)).
 - CSRF: `SameSite=Strict` + `Origin` header check on all state-changing requests (missing `Origin` is rejected).
 - Login: generic `INVALID_CREDENTIALS` for unknown email and wrong password (same timing); rate limit 10 attempts per 15 min per client IP → 429. Client IP from `X-Forwarded-For` set by Caddy (the API trusts loopback/private proxies only).
 - The `Secure` flag is controlled by `COOKIE_SECURE`: off only for local plain-http runs (`http://localhost:8080`, Safari drops `Secure` cookies there), always on in production.
-- R1 UI: "Log out everywhere". Changing password or email requires the current password.
+- R1 UI (Settings › Security): "Log out everywhere" — a confirmation dialog, no password; it ends the current session too. Changing password or email requires the current password.
+- **Re-checks in an open session:** 5 wrong checks in a row (current password and TOTP together, reset only when every factor of the action was right) delete the session; 10 wrong current-password checks per account in 15 minutes over all forms (`429`). Settings actions re-check under the user lock that the session still exists.
 - Deferred to R2: sessions list UI, step-up re-authentication.
 
 ### 2.4 Recovery flows
 
-- Email reset.
-- Email reset + recovery code.
-- Password + recovery code.
+Decisions and their reasons: [ADR-0005](../adr/0005-account-recovery-audit-and-alerts.md) (ticket 18).
+
+- Ways back in: email reset; email reset + recovery code; password + recovery code; Break-Glass CLI.
+- **Login with a recovery code** instead of TOTP: consumes the code, revokes the other sessions, alerts, and opens the panel with the number of codes left and a link to replace the authenticator. While a new set is not confirmed, a code opens stage `RECOVERY_CODES` instead (codes of the previous set before generation, only of the new set after it). A set no longer on the screen can be confirmed only in a session opened with one of its codes, while it has an unused code left. Case and hyphen are ignored, `O` = `0`, `I` / `L` = `1`.
+- **Code limits:** 5 wrong codes (TOTP and recovery together) close an unfinished session; 20 per account in 15 minutes; recovery codes 5 attempts per IP in 15 minutes, TOTP keeps 10; one recovery check at a time per account; limits are checked before Argon2id. Input of the wrong shape counts only against the IP limit.
+- **Replacing the authenticator:** current password, plus a current TOTP code unless the session was opened with a recovery code. The old authenticator works until the first code of the new one is verified (draft: 15 minutes). Activation voids the old secret and recovery codes, revokes the other sessions and continues at `RECOVERY_CODES`.
+- **Re-issuing recovery codes:** after a current TOTP code, the session moves to `RECOVERY_CODES` until the new set is confirmed; the requirement survives the session.
+- **Password reset by email:** the same answer for every address; random 32-byte token stored as SHA-256, 15 minutes, single use, issued by the mail worker and sent in the URL fragment. The new password follows §2.2; no automatic login; all sessions revoked; forced change cleared; TOTP and recovery codes unchanged. Limits: 5 requests per IP in 15 minutes; one accepted request per account in 5 minutes, never replacing a pending request or a valid link.
+- **Password change in the settings:** other sessions revoked, the current one gets a new `sid`, issued reset links stop working.
+- **Login email change:** current password; the new address may not equal the public contact email; it takes effect when confirmed through a link sent to it (30 minutes, confirm button), which revokes all sessions and reset links. The old address is notified of the request and of the change. A pending change is cancelled from the settings and by every action that protects the account.
+- Confirmation endpoints of emailed links: 10 attempts per IP in 15 minutes; tokens are kept out of logs and client telemetry.
 - Break-Glass CLI: sets a temporary password, resets TOTP and recovery codes, revokes all sessions.
 
-### 2.5 Audit
+### 2.5 Audit and security alerts
 
-- `audit_logs` in R1 for security events only (logins, recovery, break-glass, sessions revoked, client anonymization, client block/unblock).
-- Break-glass and recovery-code use trigger an email alert to the super admin and `SECURITY_ALERT_EMAIL`.
+- `audit_logs` in R1 for security events only (logins, recovery, break-glass, sessions revoked, client anonymization, client block/unblock): type, time, user, target, IP, User-Agent and fixed technical fields; never emails, names, phones, block reasons, codes or tokens. Events of a state change commit with it. Kept 90 days (backup copies expire with the backups). Rate-limited requests and session housekeeping are not audited.
+- Alert emails, in the admin language:
+
+| Event                                                                      | Recipients                             |
+| -------------------------------------------------------------------------- | -------------------------------------- |
+| Recovery-code login, new authenticator, Break-Glass                        | Login email and `SECURITY_ALERT_EMAIL` |
+| Password changed or reset, new codes confirmed after a re-issue            | Login email                            |
+| Unfinished login closed after 5 wrong codes (one email per 15 minutes max) | Login email                            |
+| Login email change requested or confirmed                                  | Previous login email                   |
+
+- A failing mail system never blocks the action. Alerts are retried for about a day; one that cannot be queued or delivered is logged with the audit event id.
+- `SECURITY_ALERT_EMAIL` is optional before production (ticket 21 requires it).
 - R2: audit viewer UI + business audit.
 
 ## 3. Time & schedule
@@ -258,7 +278,7 @@ R1 is delivered in two milestones. M2 work starts only after a contract with the
 
 ## 15. External integrations
 
-- Email: generic SMTP via nodemailer (`SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM`); pg-boss jobs with exponential backoff (5 attempts: 30 s, 1, 2, 4 min); Mailpit in dev and demo. No `SMTP_HOST` = email off (infra toggle by key presence).
+- Email: generic SMTP via nodemailer (`SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM`); pg-boss jobs with exponential backoff (booking emails: 5 attempts: 30 s, 1, 2, 4 min; security alerts: about a day, §2.5); Mailpit in dev and demo. No `SMTP_HOST` = email off (infra toggle by key presence).
 - Every outbound call has an explicit timeout (SMTP 10s). No circuit breaker library.
 
 ## 16. Logging & error tracking

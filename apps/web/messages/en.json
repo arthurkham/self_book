@@ -21,7 +21,8 @@
       "signedInAs": "Signed in as {email}",
       "logout": "Sign out",
       "viewSite": "View site",
-      "account": "Account"
+      "account": "Account",
+      "security": "Security"
     },
     "nav": {
       "label": "Admin navigation",
@@ -508,7 +509,8 @@
         "label": "Settings sections",
         "salon": "Salon profile",
         "hours": "Working hours",
-        "booking": "Bookings"
+        "booking": "Bookings",
+        "security": "Security"
       }
     },
     "menu": {
@@ -580,6 +582,16 @@
           "email": "Login: {email}",
           "date": "Date: {date}"
         }
+      }
+    },
+    "security": {
+      "sessions": {
+        "title": "Signed-in devices",
+        "hint": "Ends access on every phone and computer, this one included. Use it if a device is lost or you signed in on one you do not trust.",
+        "logoutEverywhere": "Log out everywhere",
+        "confirmTitle": "Log out everywhere?",
+        "confirm": "You will be logged out on every device, including this one.",
+        "error": "Could not log out. Try again."
       }
     }
   },

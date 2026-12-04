@@ -31,8 +31,16 @@ export default defineConfig({
     { name: 'setup', testMatch: /login\.setup\.ts/, use: { trace: 'off', screenshot: 'off' } },
     {
       name: 'chromium',
+      testIgnore: /\.final\.spec\.ts/,
       use: { ...devices['Desktop Chrome'], storageState: STATE_FILE },
       dependencies: ['setup'],
+    },
+    // Tests that destroy the shared session (log out everywhere) run after everything else.
+    {
+      name: 'final',
+      testMatch: /\.final\.spec\.ts/,
+      use: { ...devices['Desktop Chrome'] },
+      dependencies: ['chromium'],
     },
   ],
 });

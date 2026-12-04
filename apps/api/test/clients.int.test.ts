@@ -226,6 +226,21 @@ describe('clients', () => {
         (await post(`/admin/clients/${id}/unblock`).expect(200)).body,
       );
       expect(unblocked.block).toBeNull();
+      await post(`/admin/clients/${id}/unblock`).expect(200);
+      // One event per real change, with the client as target and never the reason.
+      const audit = await pool.query(
+        `SELECT event_type, target_type, details, u.email AS actor FROM audit_logs a
+           JOIN users u ON u.id = a.user_id WHERE target_id = $1 ORDER BY occurred_at`,
+        [id],
+      );
+      expect(audit.rows).toEqual(
+        ['client.blocked', 'client.unblocked'].map((event_type) => ({
+          event_type,
+          target_type: 'client',
+          details: {},
+          actor: TEST_ADMIN.email,
+        })),
+      );
       const { rows } = await pool.query(
         'SELECT is_blocked, blocked_at, blocked_reason, blocked_by_user_id FROM clients WHERE id = $1',
         [id],

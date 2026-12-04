@@ -1,0 +1,96 @@
+import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { eq } from 'drizzle-orm';
+import type { JobWithMetadata } from 'pg-boss';
+
+import { ENV, type Env } from '../config/env';
+import { DB, type Database } from '../db/db.module';
+import { users } from '../db/schema';
+import { MailerService } from '../mailer/mailer.service';
+import { SECURITY_ALERT, type SecurityAlertEvent } from '../queue/events';
+import { QueueService } from '../queue/queue.service';
+import { SalonSettingsService } from '../salon/salon-settings.service';
+import { securityAlertEmail } from './security-alert-email';
+
+export const SECURITY_ALERT_QUEUE = 'email.security-alert';
+
+/**
+ * Alerts are retried for about a day (ADR-0005): pauses double from `JOB_RETRY_DELAY_SECONDS`
+ * (30 s) up to 120 times it (1 h); 30 retries then span roughly 24 hours.
+ */
+export const SECURITY_ALERT_RETRY_LIMIT = 30;
+export const SECURITY_ALERT_MAX_DELAY_FACTOR = 120;
+
+export interface SecurityAlertJob {
+  data: SecurityAlertEvent;
+  retryCount: number;
+  retryLimit: number;
+}
+
+/**
+ * Emails the account owner about a security event. Delivery problems never reach the action that
+ * caused the alert; one that cannot be delivered is logged with the audit event id.
+ */
+@Injectable()
+export class SecurityAlertNotificationsService implements OnModuleInit {
+  private readonly logger = new Logger(SecurityAlertNotificationsService.name);
+
+  constructor(
+    @Inject(ENV) private readonly env: Env,
+    @Inject(DB) private readonly db: Database,
+    private readonly queue: QueueService,
+    private readonly mailer: MailerService,
+    private readonly salon: SalonSettingsService,
+  ) {}
+
+  onModuleInit(): void {
+    this.queue.register(async (boss) => {
+      await boss.createQueue(SECURITY_ALERT_QUEUE, {
+        retryLimit: SECURITY_ALERT_RETRY_LIMIT,
+        retryDelay: this.env.JOB_RETRY_DELAY_SECONDS,
+        retryBackoff: true,
+        retryDelayMax: this.env.JOB_RETRY_DELAY_SECONDS * SECURITY_ALERT_MAX_DELAY_FACTOR,
+      });
+      await boss.subscribe(SECURITY_ALERT, SECURITY_ALERT_QUEUE);
+      // No explicit type argument: `includeMetadata` must be inferred to type `retryCount`.
+      await boss.work(
+        SECURITY_ALERT_QUEUE,
+        { pollingIntervalSeconds: this.env.JOB_POLL_SECONDS, includeMetadata: true },
+        async (jobs: JobWithMetadata<SecurityAlertEvent>[]) => {
+          for (const job of jobs) await this.deliver(job);
+        },
+      );
+    });
+  }
+
+  /** One attempt; throwing makes the queue retry. */
+  async deliver(job: SecurityAlertJob): Promise<void> {
+    const { eventId } = job.data;
+    if (!this.mailer.isConfigured) {
+      this.logger.error(`Security alert not delivered: SMTP is not configured (event ${eventId})`);
+      return;
+    }
+    try {
+      await this.send(job.data);
+    } catch (err) {
+      if (job.retryCount >= job.retryLimit) {
+        this.logger.error(`Security alert not delivered, giving up (event ${eventId})`);
+      }
+      throw err;
+    }
+  }
+
+  private async send(event: SecurityAlertEvent): Promise<void> {
+    const [user] = await this.db
+      .select({ email: users.email })
+      .from(users)
+      .where(eq(users.id, event.userId))
+      .limit(1);
+    if (!user) {
+      this.logger.warn(`Security alert skipped: no such account (event ${event.eventId})`);
+      return;
+    }
+    const email = securityAlertEmail(event, await this.salon.get(), this.env.APP_ORIGIN);
+    await this.mailer.send({ to: user.email, ...email });
+    this.logger.log(`Security alert sent (event ${event.eventId})`);
+  }
+}
