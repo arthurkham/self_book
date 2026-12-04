@@ -14,8 +14,10 @@ import {
   type PasswordProblem,
   type RecoveryCodesResponse,
 } from '@selfbook/contracts';
-import { and, count, eq, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, count, eq, gt, isNull, lt, or, sql } from 'drizzle-orm';
 
+import { AuditService } from '../audit/audit.service';
+import type { RequestMeta } from '../common/request-meta';
 import { validationException } from '../common/validation';
 import { FieldEncryption, totpAad } from '../crypto/field-encryption';
 import { DB, type Database } from '../db/db.module';
@@ -26,11 +28,11 @@ import { CLOCK, type Clock } from './clock';
 import { normalizePassword, passwordProblem } from './password-policy';
 import { PasswordService } from './password.service';
 import { generateRecoveryCodes } from './recovery-codes';
+import { SecurityAlertsService } from './security-alerts.service';
 import {
   type Db,
   type IssuedSession,
   openStep,
-  type SessionMeta,
   SessionService,
   type UnfinishedStage,
 } from './session.service';
@@ -88,6 +90,8 @@ export class AuthService {
     private readonly sessions: SessionService,
     private readonly encryption: FieldEncryption,
     private readonly salon: SalonSettingsService,
+    private readonly audit: AuditService,
+    private readonly alerts: SecurityAlertsService,
   ) {}
 
   /**
@@ -97,13 +101,20 @@ export class AuthService {
    */
   async login(
     input: LoginRequest,
-    meta: SessionMeta,
+    meta: RequestMeta,
   ): Promise<StepResult & { session: IssuedSession }> {
     const [user] = await this.db.select().from(users).where(eq(users.email, input.email)).limit(1);
     const valid = user
       ? await this.passwords.verifyTyped(user.passwordHash, input.password)
       : await this.passwords.verifyAgainstDummy(input.password);
-    if (!user || !valid) throw invalidCredentials();
+    if (!user || !valid) {
+      await this.audit.recordAlone({
+        type: 'auth.login.password_rejected',
+        userId: user?.id ?? null,
+        meta,
+      });
+      throw invalidCredentials();
+    }
 
     return this.withUserLock(user.id, async (tx, current) => {
       // Changed while it was being verified: the old password gets no session.
@@ -111,12 +122,50 @@ export class AuthService {
       await this.sessions.deleteExpiredUnfinished(user.id, tx);
       const stage = stageAtLogin(current);
       const session = await this.sessions.create(user.id, meta, stage, tx);
+      await this.audit.record(tx, {
+        type: 'auth.login.password_accepted',
+        userId: user.id,
+        meta,
+        details: { stage },
+      });
       return { stage, session };
     });
   }
 
+  /** Deletes the session of a cookie token, if there is one (spec §2.3: revocation). */
+  async logout(token: string, meta: RequestMeta): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      const userId = await this.sessions.revokeToken(token, tx);
+      if (!userId) return;
+      await this.audit.record(tx, {
+        type: 'auth.sessions.revoked',
+        userId,
+        meta,
+        details: { reason: 'LOGOUT', revokedSessions: 1 },
+      });
+    });
+  }
+
+  /** "Log out everywhere": revokes every session of the account, the current one included. */
+  async logoutEverywhere(auth: AuthContext, meta: RequestMeta): Promise<void> {
+    await this.withUserLock(auth.userId, async (tx) => {
+      await this.requireFullSession(tx, auth);
+      const revokedSessions = await this.sessions.revokeAll(tx, auth.userId);
+      await this.audit.record(tx, {
+        type: 'auth.sessions.revoked',
+        userId: auth.userId,
+        meta,
+        details: { reason: 'LOGOUT_ALL', revokedSessions },
+      });
+    });
+  }
+
   /** Stage `PASSWORD_CHANGE`: sets the new password and revokes the user's other sessions. */
-  async changePassword(auth: AuthContext, newPassword: string): Promise<StepResult> {
+  async changePassword(
+    auth: AuthContext,
+    newPassword: string,
+    meta: RequestMeta,
+  ): Promise<StepResult> {
     const user = await this.user(auth.userId);
     const problem: PasswordProblem | null =
       passwordProblem(newPassword, user.email) ??
@@ -136,7 +185,13 @@ export class AuthService {
         .update(users)
         .set({ passwordHash, mustChangePassword: false })
         .where(eq(users.id, user.id));
-      await this.sessions.revokeOthers(tx, user.id, auth.sessionIdHash);
+      const revokedSessions = await this.sessions.revokeOthers(tx, user.id, auth.sessionIdHash);
+      await this.audit.record(tx, {
+        type: 'auth.password.changed',
+        userId: user.id,
+        meta,
+        details: { source: 'FIRST_LOGIN', revokedSessions },
+      });
       return { stage };
     });
   }
@@ -165,8 +220,8 @@ export class AuthService {
    * Stage `TOTP_SETUP`: a valid code activates the draft secret. The code also counts as the
    * second factor of this login, so its step is stored as used.
    */
-  async confirmTotpSetup(auth: AuthContext, code: string, ip: string): Promise<StepResult> {
-    return this.limited(auth, ip, (now) => this.activateTotp(auth, code, now));
+  async confirmTotpSetup(auth: AuthContext, code: string, meta: RequestMeta): Promise<StepResult> {
+    return this.limited(auth, meta, (now) => this.activateTotp(auth, code, now, meta));
   }
 
   /** Null: a wrong code. */
@@ -174,6 +229,7 @@ export class AuthService {
     auth: AuthContext,
     code: string,
     now: number,
+    meta: RequestMeta,
   ): Promise<StepResult | null> {
     const secret = this.encryption.decrypt(
       await this.pendingSecret(auth),
@@ -198,6 +254,7 @@ export class AuthService {
         .where(and(eq(users.id, auth.userId), isNull(users.totpEnabledAt)))
         .returning({ id: users.id });
       if (activated.length !== 1) throw unauthenticated();
+      await this.audit.record(tx, { type: 'auth.totp.enabled', userId: auth.userId, meta });
     });
     return { stage: 'RECOVERY_CODES' };
   }
@@ -207,8 +264,8 @@ export class AuthService {
    * is a replay. Finishes the login, or moves on to `RECOVERY_CODES` if the current set was
    * never confirmed.
    */
-  async verifyTotp(auth: AuthContext, code: string, ip: string): Promise<StepResult> {
-    return this.limited(auth, ip, (now) => this.acceptTotp(auth, code, now));
+  async verifyTotp(auth: AuthContext, code: string, meta: RequestMeta): Promise<StepResult> {
+    return this.limited(auth, meta, (now) => this.acceptTotp(auth, code, now, meta));
   }
 
   /** Null: a wrong code or a replayed one. */
@@ -216,6 +273,7 @@ export class AuthService {
     auth: AuthContext,
     code: string,
     now: number,
+    meta: RequestMeta,
   ): Promise<StepResult | null> {
     const user = await this.user(auth.userId);
     if (!user.totpSecretEnc) throw unauthenticated();
@@ -238,6 +296,7 @@ export class AuthService {
       }
       const session = await this.sessions.promote(tx, auth.sessionIdHash, user.id, 'TOTP_VERIFY');
       if (!session) throw unauthenticated();
+      await this.recordLogin(tx, user.id, 'TOTP_VERIFY', meta);
       return { stage: 'FULL', session };
     });
   }
@@ -246,7 +305,7 @@ export class AuthService {
    * Stage `RECOVERY_CODES`: a new set of 8 codes, replacing any previous set of the user. Shown
    * once; only Argon2id hashes are stored.
    */
-  async issueRecoveryCodes(auth: AuthContext): Promise<RecoveryCodesResponse> {
+  async issueRecoveryCodes(auth: AuthContext, meta: RequestMeta): Promise<RecoveryCodesResponse> {
     const codes = generateRecoveryCodes();
     const hashes = await Promise.all(codes.map((c) => this.passwords.hash(c.replace('-', ''))));
     const batchId = randomUUID();
@@ -257,6 +316,12 @@ export class AuthService {
       await tx
         .insert(recoveryCodes)
         .values(hashes.map((codeHash) => ({ userId: auth.userId, batchId, codeHash })));
+      await this.audit.record(tx, {
+        type: 'auth.recovery_codes.issued',
+        userId: auth.userId,
+        meta,
+        target: { type: 'recovery_code_batch', id: batchId },
+      });
     });
     return { batchId, codes, salonName, email: auth.email };
   }
@@ -265,7 +330,11 @@ export class AuthService {
    * Stage `RECOVERY_CODES`: confirms the set that is current now and finishes the login. Other
    * sessions of the user that wait for this step are revoked: they could replace the set.
    */
-  async confirmRecoveryCodes(auth: AuthContext, batchId: string): Promise<StepResult> {
+  async confirmRecoveryCodes(
+    auth: AuthContext,
+    batchId: string,
+    meta: RequestMeta,
+  ): Promise<StepResult> {
     return this.withUserLock(auth.userId, async (tx) => {
       await this.requireOpenStep(tx, auth, 'RECOVERY_CODES');
       const [{ n } = { n: 0 }] = await tx
@@ -289,7 +358,15 @@ export class AuthService {
         'RECOVERY_CODES',
       );
       if (!session) throw unauthenticated();
-      await this.sessions.revokeStage(tx, auth.userId, 'RECOVERY_CODES');
+      const revokedSessions = await this.sessions.revokeStage(tx, auth.userId, 'RECOVERY_CODES');
+      await this.audit.record(tx, {
+        type: 'auth.recovery_codes.confirmed',
+        userId: auth.userId,
+        meta,
+        target: { type: 'recovery_code_batch', id: batchId },
+        details: { revokedSessions },
+      });
+      await this.recordLogin(tx, auth.userId, 'RECOVERY_CODES', meta);
       return { stage: 'FULL' as const, session };
     });
   }
@@ -300,11 +377,11 @@ export class AuthService {
    */
   private async limited(
     auth: AuthContext,
-    ip: string,
+    meta: RequestMeta,
     check: (now: number) => Promise<StepResult | null>,
   ): Promise<StepResult> {
     const now = this.clock.now();
-    const giveBack = this.limits.attempt(ip, auth.userId, now);
+    const giveBack = this.limits.attempt(meta.ip ?? 'unknown', auth.userId, now);
     let wrong = false;
     try {
       const result = await check(now);
@@ -313,14 +390,14 @@ export class AuthService {
     } finally {
       if (!wrong) giveBack();
     }
-    return this.wrongCode(auth);
+    return this.wrongCode(auth, meta);
   }
 
   /**
    * A wrong code: counts against the session's limit; the 5th wrong code in a
    * session deletes it, in the same transaction as the count. Never logs the code.
    */
-  private async wrongCode(auth: AuthContext): Promise<never> {
+  private async wrongCode(auth: AuthContext, meta: RequestMeta): Promise<never> {
     this.logger.warn(`Wrong TOTP code (stage ${auth.stage})`);
     const failures = await this.withUserLock(auth.userId, async (tx) => {
       const [row] = await tx
@@ -329,13 +406,53 @@ export class AuthService {
         .where(openStep(auth.sessionIdHash, auth.stage as UnfinishedStage))
         .returning({ failedAttempts: sessions.failedAttempts });
       if (!row) throw unauthenticated();
+      await this.audit.record(tx, {
+        type: 'auth.totp.rejected',
+        userId: auth.userId,
+        meta,
+        details: { stage: auth.stage, failedAttempts: row.failedAttempts },
+      });
       if (row.failedAttempts >= TOTP_SESSION_FAILURE_LIMIT) {
-        await this.sessions.revoke(auth.sessionIdHash, tx);
+        await this.closeLoginSession(tx, auth, meta);
       }
       return row.failedAttempts;
     });
     if (failures >= TOTP_SESSION_FAILURE_LIMIT) throw new SessionClosedException();
     throw new UnauthorizedException({ code: AuthErrorCode.InvalidCode, message: 'Wrong code' });
+  }
+
+  /** Deletes an unfinished login after too many wrong codes and tells the account owner. */
+  private async closeLoginSession(tx: Tx, auth: AuthContext, meta: RequestMeta): Promise<void> {
+    await this.sessions.revoke(auth.sessionIdHash, tx);
+    const eventId = randomUUID();
+    // Every closed login queues an alert; how often one is emailed is decided at delivery.
+    const alertQueued = await this.alerts.publish(tx, {
+      eventId,
+      kind: 'LOGIN_SESSION_CLOSED',
+      userId: auth.userId,
+      occurredAt: new Date().toISOString(),
+    });
+    await this.audit.record(tx, {
+      id: eventId,
+      type: 'auth.login_session.closed',
+      userId: auth.userId,
+      meta,
+      details: { reason: 'WRONG_CODES', alertQueued },
+    });
+  }
+
+  private async recordLogin(
+    tx: Tx,
+    userId: string,
+    fromStage: LoginStage,
+    meta: RequestMeta,
+  ): Promise<void> {
+    await this.audit.record(tx, {
+      type: 'auth.login.succeeded',
+      userId,
+      meta,
+      details: { fromStage },
+    });
   }
 
   /**
@@ -370,6 +487,25 @@ export class AuthService {
       .select({ idHash: sessions.idHash })
       .from(sessions)
       .where(openStep(auth.sessionIdHash, stage))
+      .for('update');
+    if (rows.length !== 1) throw unauthenticated();
+  }
+
+  /**
+   * `401` unless the session is still there: the guard checked it before the lock, and a
+   * parallel request may have revoked it since.
+   */
+  private async requireFullSession(tx: Tx, auth: AuthContext): Promise<void> {
+    const rows = await tx
+      .select({ idHash: sessions.idHash })
+      .from(sessions)
+      .where(
+        and(
+          eq(sessions.idHash, auth.sessionIdHash),
+          eq(sessions.stage, 'FULL'),
+          gt(sessions.expiresAt, new Date()),
+        ),
+      )
       .for('update');
     if (rows.length !== 1) throw unauthenticated();
   }

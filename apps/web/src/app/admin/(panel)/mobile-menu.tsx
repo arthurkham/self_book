@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useEffect, useState } from 'react';
 
-import { Button, Dialog, Text } from '@/components/admin/ui';
+import { Button, ButtonLink, Dialog, Text } from '@/components/admin/ui';
 
 import { isCurrent, NAV_ITEMS } from './admin-nav';
 import { SalonBrand } from './salon-brand';
@@ -14,7 +14,7 @@ import { useLogout } from '../use-logout';
 
 /**
  * Phone navigation (ticket 15a): "☰" in the header opens a panel sliding in from the left with
- * the sections, the signed-in email and "Log out". Hidden from 768px, where the top tabs are
+ * the sections, the signed-in email, "Security" and "Log out". Hidden from 768px, where the top tabs are
  * shown instead.
  */
 export function MobileMenu({ salonName, email }: { salonName: string; email: string }) {
@@ -78,6 +78,9 @@ export function MobileMenu({ salonName, email }: { salonName: string; email: str
           <Text tone="muted" size="sm" className={styles.email}>
             {t('shell.signedInAs', { email })}
           </Text>
+          <ButtonLink variant="link" href="/admin/settings/security" onClick={() => setOpen(false)}>
+            {t('shell.security')}
+          </ButtonLink>
           <Button onClick={() => void logout()} disabled={pending}>
             {t('shell.logout')}
           </Button>

@@ -6,15 +6,39 @@
 
 **Blocked by:** 17 (First-login hardening), 09 (Booking notifications)
 
-**Status:** ready-for-agent
+**Status:** in progress (PR 1 of 4)
 
-- [ ] Password reset by email: always a generic response, 32-byte random token stored as SHA-256, 15-minute TTL, single use; reset revokes all sessions (spec §2.4)
-- [ ] Login with a recovery code instead of TOTP (stage `TOTP_VERIFY`, Argon2id check over the current set); consumed codes cannot be reused; the login revokes other sessions and sends the alert below
-- [ ] Re-issuing recovery codes from the settings (after a TOTP check), with the same `batch_id` confirmation as in ticket 17
-- [ ] Changing the login email from the settings, with the reverse check of ticket 17: the new login email may not equal the salon's public contact email
-- [ ] "Log out everywhere"; changing password (rules of ticket 17) or email requires the current password (spec §2.3)
-- [ ] Other sessions are revoked on password change, TOTP reset and recovery-code login
-- [ ] `audit_logs` for security events: logins, wrong TOTP codes, recovery, sessions revoked, client block / unblock (spec §2.5)
-- [ ] Alert email to the super admin and `SECURITY_ALERT_EMAIL` on recovery-code use
-- [ ] Recovery endpoints are rate-limited
-- [ ] Expired sessions are deleted by a periodic pg-boss job (bounded batch, by `expires_at`, idle-expired included), so IP / User-Agent of abandoned sessions and draft TOTP secrets of unfinished ones do not stay in the database (review of 2026-12-03, ticket 15b; ticket 17 already deletes a user's expired unfinished sessions on their next login)
+Design: [ADR-0005](../adr/0005-account-recovery-audit-and-alerts.md), spec §2.3–2.5.
+
+Four pull requests, in this order, each from `dev` after the previous one is merged. Each adds a complete scenario with API, UI and tests; races are tested in the PR that introduces the state change. The ticket is closed after PR 4 and the end-to-end scenario below.
+
+## PR 1: foundation
+
+- [x] Migration `0010` (additive): `audit_logs`
+- [x] Audit of logins (refused and accepted password, wrong TOTP codes, closed login sessions, completed logins), first-login steps, revoked sessions, client block / unblock; nothing personal in the events (spec §2.5)
+- [x] "Log out everywhere" (`POST /api/auth/logout-all`) revokes every session including the current one; Settings › Security tab with a confirmation dialog
+- [x] Alert delivery: an alert never fails the protective action, is retried for about a day, a miss is logged with the event id; failed alert jobs degrade the `mailer` health check. First alert: an unfinished login closed after 5 wrong codes (at most one per account per 15 minutes)
+- [x] Hourly pg-boss cleanup, bounded batches: expired sessions (absolute and idle, with their IP, User-Agent and draft TOTP secrets) and, separately, audit events older than 90 days
+
+## PR 2: second factor
+
+- [ ] Login with a recovery code instead of TOTP (stage `TOTP_VERIFY`); consumed codes cannot be reused, also by two parallel requests; revokes other sessions, alerts, shows the codes left
+- [ ] Replacing the authenticator; the last recovery code is enough to start it
+- [ ] Re-issuing recovery codes from the settings; confirming a saved set after a recovery-code login; a stale `batch_id` is refused; the wizard resumes after a lost session
+- [ ] Limits for codes and for re-checks in an open session; wrong checks in an open panel close the session
+- [ ] `SECURITY_ALERT_EMAIL` and alerts for recovery-code login, new authenticator and confirmed re-issue
+
+## PR 3: password
+
+- [ ] Changing the password in the settings (rules of ticket 17, current password), with the re-checks of PR 2; alert, and its wording in the closed-login alert
+- [ ] Reset by email: generic answer, token issued by the worker, 15 minutes, single use, revokes all sessions
+- [ ] Reset limits: parallel requests create one email within the pause; a repeated public request does not void a valid link
+
+## PR 4: login email
+
+- [ ] Changing the login email from the settings, confirmed through a link to the new address; it may not equal the salon's public contact email; notices to the previous address
+- [ ] Cancelling a pending change: the button, and every protective action; if the action commits first the confirmation is refused, otherwise the new address takes effect and all sessions and reset links are revoked
+
+## Closing the ticket
+
+- [ ] End to end: the admin logs in with the last recovery code, binds a new authenticator, saves the new set and then logs in with a confirmed new email

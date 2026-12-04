@@ -19,6 +19,7 @@ import {
   masterBookingEmail,
   rescheduledBookingEmail,
 } from './booking-emails';
+import { SECURITY_ALERT_QUEUE } from './security-alert-notifications.service';
 
 /** One queue per email, so a failing guest address never re-sends the master's email. */
 export const BOOKING_EMAIL_QUEUES = {
@@ -97,6 +98,7 @@ export class BookingNotificationsService implements OnModuleInit {
     return this.queue.failedJobCount([
       ...Object.values(BOOKING_EMAIL_QUEUES),
       RESCHEDULE_EMAIL_QUEUE,
+      SECURITY_ALERT_QUEUE,
     ]);
   }
 

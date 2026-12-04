@@ -28,8 +28,9 @@ import {
 } from '@selfbook/contracts';
 import type { Request, Response } from 'express';
 
+import { ReqMeta, type RequestMeta } from '../common/request-meta';
 import { ENV, type Env } from '../config/env';
-import { AllowStage, Public } from './access.decorators';
+import { AllowStage, AuthenticatedOnly, Public } from './access.decorators';
 import { type AuthContext, CurrentAuth } from './auth-context';
 import { AuthService, SessionClosedException, type StepResult } from './auth.service';
 import { clearSessionCookie, setSessionCookie } from './session-cookie';
@@ -58,6 +59,7 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   async login(
     @Body({ schema: LoginRequestSchema }) body: LoginRequest,
+    @ReqMeta() meta: RequestMeta,
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<StageResponse> {
@@ -65,10 +67,7 @@ export class AuthController {
     const previous = readSessionToken(req.headers.cookie);
     if (previous) await this.sessions.revokeToken(previous);
 
-    const { stage, session } = await this.auth.login(body, {
-      userAgent: req.headers['user-agent'],
-      ip: req.ip,
-    });
+    const { stage, session } = await this.auth.login(body, meta);
     setSessionCookie(res, this.env, session.token, session.expiresAt);
     return { stage };
   }
@@ -77,9 +76,26 @@ export class AuthController {
   @Post('logout')
   @Public()
   @HttpCode(HttpStatus.NO_CONTENT)
-  async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<void> {
+  async logout(
+    @ReqMeta() meta: RequestMeta,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<void> {
     const token = readSessionToken(req.headers.cookie);
-    if (token) await this.sessions.revokeToken(token);
+    if (token) await this.auth.logout(token, meta);
+    clearSessionCookie(res, this.env);
+  }
+
+  /** "Log out everywhere" (Settings › Security): every session, this one included. */
+  @Post('logout-all')
+  @AuthenticatedOnly()
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async logoutEverywhere(
+    @CurrentAuth() auth: AuthContext,
+    @ReqMeta() meta: RequestMeta,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<void> {
+    await this.auth.logoutEverywhere(auth, meta);
     clearSessionCookie(res, this.env);
   }
 
@@ -97,8 +113,9 @@ export class AuthController {
   async changePassword(
     @Body({ schema: PasswordChangeRequestSchema }) body: PasswordChangeRequest,
     @CurrentAuth() auth: AuthContext,
+    @ReqMeta() meta: RequestMeta,
   ): Promise<StageResponse> {
-    return { stage: (await this.auth.changePassword(auth, body.newPassword)).stage };
+    return { stage: (await this.auth.changePassword(auth, body.newPassword, meta)).stage };
   }
 
   /** POST, not GET: it may create the draft secret (no creation on a prefetch). */
@@ -116,10 +133,10 @@ export class AuthController {
   confirmTotpSetup(
     @Body({ schema: TotpCodeRequestSchema }) body: TotpCodeRequest,
     @CurrentAuth() auth: AuthContext,
-    @Req() req: Request,
+    @ReqMeta() meta: RequestMeta,
     @Res({ passthrough: true }) res: Response,
   ): Promise<StageResponse> {
-    return this.step(res, () => this.auth.confirmTotpSetup(auth, body.code, clientIp(req)));
+    return this.step(res, () => this.auth.confirmTotpSetup(auth, body.code, meta));
   }
 
   @Post('totp/verify')
@@ -128,18 +145,21 @@ export class AuthController {
   verifyTotp(
     @Body({ schema: TotpCodeRequestSchema }) body: TotpCodeRequest,
     @CurrentAuth() auth: AuthContext,
-    @Req() req: Request,
+    @ReqMeta() meta: RequestMeta,
     @Res({ passthrough: true }) res: Response,
   ): Promise<StageResponse> {
-    return this.step(res, () => this.auth.verifyTotp(auth, body.code, clientIp(req)));
+    return this.step(res, () => this.auth.verifyTotp(auth, body.code, meta));
   }
 
   @Post('recovery-codes')
   @AllowStage('RECOVERY_CODES')
   @HttpCode(HttpStatus.OK)
   @Header('Cache-Control', 'no-store')
-  issueRecoveryCodes(@CurrentAuth() auth: AuthContext): Promise<RecoveryCodesResponse> {
-    return this.auth.issueRecoveryCodes(auth);
+  issueRecoveryCodes(
+    @CurrentAuth() auth: AuthContext,
+    @ReqMeta() meta: RequestMeta,
+  ): Promise<RecoveryCodesResponse> {
+    return this.auth.issueRecoveryCodes(auth, meta);
   }
 
   @Post('recovery-codes/confirm')
@@ -148,9 +168,10 @@ export class AuthController {
   confirmRecoveryCodes(
     @Body({ schema: RecoveryCodesConfirmRequestSchema }) body: RecoveryCodesConfirmRequest,
     @CurrentAuth() auth: AuthContext,
+    @ReqMeta() meta: RequestMeta,
     @Res({ passthrough: true }) res: Response,
   ): Promise<StageResponse> {
-    return this.step(res, () => this.auth.confirmRecoveryCodes(auth, body.batchId));
+    return this.step(res, () => this.auth.confirmRecoveryCodes(auth, body.batchId, meta));
   }
 
   /**
@@ -169,8 +190,4 @@ export class AuthController {
       throw err;
     }
   }
-}
-
-function clientIp(req: Request): string {
-  return req.ip ?? 'unknown';
 }

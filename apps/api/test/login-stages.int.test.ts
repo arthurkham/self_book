@@ -125,7 +125,7 @@ describe('login stages (ticket 17)', () => {
 
   afterEach(async () => {
     await app?.close();
-    await pool.query('DELETE FROM sessions; DELETE FROM recovery_codes;');
+    await pool.query('DELETE FROM sessions; DELETE FROM recovery_codes; DELETE FROM audit_logs;');
   });
 
   it('walks the first login: new password → authenticator → recovery codes → FULL', async () => {
@@ -185,6 +185,19 @@ describe('login stages (ticket 17)', () => {
     });
     const sessions = await pool.query('SELECT stage, expires_at - created_at AS ttl FROM sessions');
     expect(sessions.rows).toEqual([{ stage: 'FULL', ttl: expect.objectContaining({ days: 30 }) }]);
+
+    // Events of one transaction share `occurred_at`: the type settles their order.
+    const audit = await pool.query(
+      'SELECT event_type FROM audit_logs ORDER BY occurred_at, event_type',
+    );
+    expect(audit.rows.map((r) => r.event_type)).toEqual([
+      'auth.login.password_accepted',
+      'auth.password.changed',
+      'auth.totp.enabled',
+      'auth.recovery_codes.issued',
+      'auth.login.succeeded',
+      'auth.recovery_codes.confirmed',
+    ]);
 
     // The next login asks for the code only.
     const again = await login(NEW_PASSWORD);
@@ -460,6 +473,10 @@ describe('login stages (ticket 17)', () => {
     expect((await post('/recovery-codes', other)).status).toBe(401);
     const stored = await pool.query('SELECT DISTINCT batch_id FROM recovery_codes');
     expect(stored.rows).toEqual([{ batch_id: batchId }]);
+    const audit = await pool.query(
+      `SELECT details FROM audit_logs WHERE event_type = 'auth.recovery_codes.confirmed'`,
+    );
+    expect(audit.rows).toEqual([{ details: { revokedSessions: 1 } }]);
   });
 
   it('does not finish a login whose session expires during the last step', async () => {

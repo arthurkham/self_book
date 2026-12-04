@@ -1,7 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { LoginStage } from '@selfbook/contracts';
-import { and, eq, gt, lt, lte, ne } from 'drizzle-orm';
+import { and, eq, gt, inArray, lt, lte, ne, or } from 'drizzle-orm';
 
+import { USER_AGENT_MAX } from '../common/request-meta';
 import { DB, type Database } from '../db/db.module';
 import { sessions, users } from '../db/schema';
 import type { AuthContext } from './auth-context';
@@ -18,8 +19,6 @@ export const SESSION_ABSOLUTE_TIMEOUT_MS = 30 * DAY;
 export const UNFINISHED_SESSION_MS = 15 * MINUTE;
 /** `last_used_at` is written at most this often, to keep reads cheap. */
 export const SESSION_TOUCH_INTERVAL_MS = MINUTE;
-
-const USER_AGENT_MAX = 512;
 
 export interface IssuedSession {
   token: string;
@@ -157,16 +156,59 @@ export class SessionService {
       );
   }
 
-  /** Revokes the user's sessions that are in `stage`. */
-  async revokeStage(tx: Db, userId: string, stage: UnfinishedStage): Promise<void> {
-    await tx.delete(sessions).where(and(eq(sessions.userId, userId), eq(sessions.stage, stage)));
+  /**
+   * Deletes up to `limit` sessions that expired (absolute or idle), so their IP, User-Agent and
+   * draft TOTP secrets do not stay in the database. Rows locked by a running request are left
+   * for the next batch.
+   */
+  async deleteExpiredBatch(limit: number, now: Date = new Date()): Promise<number> {
+    const idleSince = new Date(now.getTime() - SESSION_IDLE_TIMEOUT_MS);
+    return this.db.transaction(async (tx) => {
+      const batch = await tx
+        .select({ idHash: sessions.idHash })
+        .from(sessions)
+        .where(or(lte(sessions.expiresAt, now), lte(sessions.lastUsedAt, idleSince)))
+        .limit(limit)
+        .for('update', { skipLocked: true });
+      if (batch.length === 0) return 0;
+      await tx.delete(sessions).where(
+        inArray(
+          sessions.idHash,
+          batch.map((s) => s.idHash),
+        ),
+      );
+      return batch.length;
+    });
   }
 
-  /** Revokes every session of the user except `keepIdHash` (spec §2.3: password change). */
-  async revokeOthers(tx: Db, userId: string, keepIdHash: string): Promise<void> {
-    await tx
+  /** Revokes the user's sessions that are in `stage`. Returns how many were deleted. */
+  async revokeStage(tx: Db, userId: string, stage: UnfinishedStage): Promise<number> {
+    const deleted = await tx
       .delete(sessions)
-      .where(and(eq(sessions.userId, userId), ne(sessions.idHash, keepIdHash)));
+      .where(and(eq(sessions.userId, userId), eq(sessions.stage, stage)))
+      .returning({ idHash: sessions.idHash });
+    return deleted.length;
+  }
+
+  /**
+   * Revokes every session of the user except `keepIdHash` (spec §2.3: password change).
+   * Returns how many were deleted.
+   */
+  async revokeOthers(tx: Db, userId: string, keepIdHash: string): Promise<number> {
+    const deleted = await tx
+      .delete(sessions)
+      .where(and(eq(sessions.userId, userId), ne(sessions.idHash, keepIdHash)))
+      .returning({ idHash: sessions.idHash });
+    return deleted.length;
+  }
+
+  /** Revokes every session of the user ("Log out everywhere"). Returns how many were deleted. */
+  async revokeAll(tx: Db, userId: string): Promise<number> {
+    const deleted = await tx
+      .delete(sessions)
+      .where(eq(sessions.userId, userId))
+      .returning({ idHash: sessions.idHash });
+    return deleted.length;
   }
 
   /** Revocation = delete the row (spec §2.3). Idempotent. */
@@ -174,7 +216,12 @@ export class SessionService {
     await db.delete(sessions).where(eq(sessions.idHash, idHash));
   }
 
-  async revokeToken(token: string): Promise<void> {
-    await this.revoke(hashSessionToken(token));
+  /** Deletes the session of a cookie token; returns its user, or null if there was none. */
+  async revokeToken(token: string, db: Db = this.db): Promise<string | null> {
+    const [deleted] = await db
+      .delete(sessions)
+      .where(eq(sessions.idHash, hashSessionToken(token)))
+      .returning({ userId: sessions.userId });
+    return deleted?.userId ?? null;
   }
 }

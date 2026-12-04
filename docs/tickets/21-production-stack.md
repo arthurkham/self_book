@@ -12,5 +12,6 @@
 - [ ] Caddy with automatic TLS on the client domain, per-path CSP (strict for `/admin`, relaxed for the landing), maintenance page with 503 + `Retry-After` (spec §1, §19)
 - [ ] Secrets injected from Infisical at runtime; no production secrets on disk (spec §14), including `ENCRYPTION_KEYS`
 - [ ] `APP_PROFILE=production`; `BOOTSTRAP_ADMIN_TOTP_SECRET` is never set (the API refuses it outside `local` / `demo` / `e2e`), so the first admin goes through the first-login wizard (ticket 17)
+- [ ] `SECURITY_ALERT_EMAIL` is required in production (optional elsewhere, [ADR-0005](../adr/0005-account-recovery-audit-and-alerts.md))
 - [ ] Sentry in API and Next.js: EU region, `sendDefaultPii: false`, no-op without DSN (spec §16)
 - [ ] Docker `json-file` log rotation; logs checked for absence of PII

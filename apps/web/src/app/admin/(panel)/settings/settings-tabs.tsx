@@ -9,6 +9,7 @@ const TABS = [
   { href: '/admin/settings/salon', key: 'salon' },
   { href: '/admin/settings/hours', key: 'hours' },
   { href: '/admin/settings/booking', key: 'booking' },
+  { href: '/admin/settings/security', key: 'security' },
 ] as const;
 
 export function SettingsTabs() {

@@ -11,6 +11,7 @@ import { ENV, Env } from './config/env';
 import { DbModule } from './db/db.module';
 import { HealthModule } from './health/health.module';
 import { MailerModule } from './mailer/mailer.module';
+import { MaintenanceModule } from './maintenance/maintenance.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { QueueModule } from './queue/queue.module';
 import { buildLoggerParams } from './logging/logger.config';
@@ -45,6 +46,7 @@ export class AppModule {
         BookingModule,
         ClientsModule,
         NotificationsModule,
+        MaintenanceModule,
       ],
       providers: [{ provide: APP_FILTER, useClass: AllExceptionsFilter }],
     };

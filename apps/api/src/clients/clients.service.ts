@@ -10,6 +10,8 @@ import {
 } from '@selfbook/contracts';
 import { and, asc, count, desc, eq, gt, inArray, ne, sql } from 'drizzle-orm';
 
+import { AuditService } from '../audit/audit.service';
+import type { RequestMeta } from '../common/request-meta';
 import { DB, type Database } from '../db/db.module';
 import { pgErrorCode, UNIQUE_VIOLATION } from '../db/pg-errors';
 import { bookingItems, bookingRejections, bookings, clients, services, users } from '../db/schema';
@@ -33,7 +35,10 @@ const iso = (d: Date | string | null) => (d === null ? null : new Date(d).toISOS
  */
 @Injectable()
 export class ClientsService {
-  constructor(@Inject(DB) private readonly db: Database) {}
+  constructor(
+    @Inject(DB) private readonly db: Database,
+    private readonly audit: AuditService,
+  ) {}
 
   /**
    * Clients matching `q` by name (case-insensitive, anywhere in the name) or by phone digits
@@ -247,38 +252,46 @@ export class ClientsService {
    * Blocks online booking for the client (spec §6, §8). Idempotent: blocking a blocked client
    * keeps the original date and reason. Upcoming bookings are not touched.
    */
-  async block(id: string, reason: string, userId: string): Promise<ClientCard> {
-    const updated = await this.db
-      .update(clients)
-      .set({
-        isBlocked: true,
-        blockedAt: new Date(),
-        blockedReason: reason,
-        blockedByUserId: userId,
-      })
-      .where(and(eq(clients.id, id), eq(clients.isBlocked, false)))
-      .returning({ id: clients.id });
-    if (updated.length === 0) await this.assertExists(id);
+  async block(id: string, reason: string, userId: string, meta: RequestMeta): Promise<ClientCard> {
+    await this.db.transaction(async (tx) => {
+      const updated = await tx
+        .update(clients)
+        .set({
+          isBlocked: true,
+          blockedAt: new Date(),
+          blockedReason: reason,
+          blockedByUserId: userId,
+        })
+        .where(and(eq(clients.id, id), eq(clients.isBlocked, false)))
+        .returning({ id: clients.id });
+      if (updated.length === 0) return;
+      // The reason stays on the client card; it never goes into the audit log.
+      await this.audit.record(tx, {
+        type: 'client.blocked',
+        userId,
+        meta,
+        target: { type: 'client', id },
+      });
+    });
     return this.card(id);
   }
 
   /** Lifts the block and clears its date, reason and author. Idempotent. */
-  async unblock(id: string): Promise<ClientCard> {
-    const updated = await this.db
-      .update(clients)
-      .set({ isBlocked: false, blockedAt: null, blockedReason: null, blockedByUserId: null })
-      .where(eq(clients.id, id))
-      .returning({ id: clients.id });
-    if (updated.length === 0) throw notFound();
+  async unblock(id: string, userId: string, meta: RequestMeta): Promise<ClientCard> {
+    await this.db.transaction(async (tx) => {
+      const updated = await tx
+        .update(clients)
+        .set({ isBlocked: false, blockedAt: null, blockedReason: null, blockedByUserId: null })
+        .where(and(eq(clients.id, id), eq(clients.isBlocked, true)))
+        .returning({ id: clients.id });
+      if (updated.length === 0) return;
+      await this.audit.record(tx, {
+        type: 'client.unblocked',
+        userId,
+        meta,
+        target: { type: 'client', id },
+      });
+    });
     return this.card(id);
-  }
-
-  private async assertExists(id: string): Promise<void> {
-    const [row] = await this.db
-      .select({ id: clients.id })
-      .from(clients)
-      .where(eq(clients.id, id))
-      .limit(1);
-    if (!row) throw notFound();
   }
 }

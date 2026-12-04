@@ -11,6 +11,8 @@ export interface FakeSmtp {
   refused: number;
   /** Refuse the next `n` messages with a temporary error (451). */
   failNext(n: number): void;
+  /** Reject the recipient of the next `n` messages; the reply names the address. */
+  rejectNextRecipient(n: number): void;
   /** Resolves with the first accepted message matching `predicate`. */
   waitFor(predicate: (m: ParsedMail) => boolean, timeoutMs?: number): Promise<ParsedMail>;
   clear(): void;
@@ -20,6 +22,7 @@ export interface FakeSmtp {
 /** An in-process SMTP server for tests: no TLS, no auth, keeps every message. */
 export async function startFakeSmtp(): Promise<FakeSmtp> {
   let failures = 0;
+  let rejections = 0;
   const fake = {
     port: 0,
     messages: [] as ParsedMail[],
@@ -29,6 +32,16 @@ export async function startFakeSmtp(): Promise<FakeSmtp> {
     authOptional: true,
     disabledCommands: ['STARTTLS', 'AUTH'],
     logger: false,
+    onRcptTo(address, _session, callback) {
+      if (rejections > 0) {
+        rejections--;
+        fake.refused++;
+        const err = new Error(`<${address.address}>: Recipient rejected`);
+        callback(Object.assign(err, { responseCode: 450 }));
+        return;
+      }
+      callback();
+    },
     onData(stream, _session, callback) {
       const chunks: Buffer[] = [];
       stream.on('data', (c: Buffer) => chunks.push(c));
@@ -55,6 +68,9 @@ export async function startFakeSmtp(): Promise<FakeSmtp> {
   return Object.assign(fake, {
     failNext(n: number) {
       failures = n;
+    },
+    rejectNextRecipient(n: number) {
+      rejections = n;
     },
     async waitFor(predicate: (m: ParsedMail) => boolean, timeoutMs = 15_000) {
       const deadline = Date.now() + timeoutMs;
