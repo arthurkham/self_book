@@ -28,6 +28,7 @@ test.describe('recovery codes and a new authenticator', { tag: '@auth' }, () => 
     await page.getByRole('button', { name: 'Wygeneruj kody' }).click();
     const list = page.getByRole('list', { name: 'Kody odzyskiwania' }).locator('li');
     await expect(list).toHaveCount(8);
+    await expect(list).toHaveCount(0, { timeout: 1000 }); // PROBE: fails on purpose
     const codes = (await list.allTextContents()).map((c) => c.trim());
     await page.getByRole('checkbox', { name: /Zapisałem/ }).check();
     await page.getByRole('button', { name: 'Zakończ' }).click();
