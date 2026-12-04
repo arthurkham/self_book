@@ -29,7 +29,10 @@ Ticket 18 lets the SUPER_ADMIN get back in after losing the password or the phon
 ### Passwords
 
 - **Reset by email:** the rules of ticket 17 apply to the new password; no automatic login; all sessions are revoked and a forced password change is cleared; TOTP and recovery codes stay as they are.
-- **Change in the settings:** the other sessions are revoked, the current one gets a new `sid`, reset links already issued stop working.
+- **Change in the settings:** the other sessions (unfinished ones too) are revoked, the current one gets a new `sid`, reset links already issued stop working.
+  - Only the current password is re-checked in R1 (a TOTP code is left for R2); the limits are those of the other re-checks. A wrong password is counted on the session; a new password that breaks the rules (ticket 17, same as the current one) is a field error and is not counted. Argon2id of the new password runs before the user lock; under it the user, the session and the password hash are checked again.
+  - The new `sid` replaces the old one in the same session row, so the absolute expiry of the login (30 days) is not extended, the login method and the browser stay, idle time and the count of wrong re-checks start over, and a draft of a new authenticator is dropped (the new `sid` cannot confirm it). The old `sid` stops working at once.
+  - Audited as `auth.password.changed` with `source: 'SETTINGS'`; the alert `PASSWORD_CHANGED` goes to the login email only.
 
 ### Changing the login email
 
@@ -86,7 +89,7 @@ The pg-boss job `maintenance.cleanup` runs hourly and deletes expired sessions (
 | Unfinished login closed after 5 wrong codes (at most one email per account per 15 min) | Login email                            |
 | Login email change requested or confirmed                                              | The previous login email               |
 
-- Written in the admin language. Closing a session during a re-check in an open panel is audited, not emailed.
+- Written in the admin language. Closing a session during a re-check in an open panel is audited, not emailed. The advice of the closed-login alert is to sign in and change the password under Settings › Security › Password; the password-changed alert tells the owner to contact the person who maintains the panel.
 - Alerts never block the protective action. The job is published in the action's transaction inside a savepoint; if that fails, the action still commits and the miss is logged with the audit event id. The job carries ids, not addresses; the recipient is read when the email is sent.
 - The limit on closed-login alerts counts emails, so it is applied at delivery: every closed login queues a job, and the worker skips it if an alert of that kind was accepted by SMTP in the last 15 minutes (recorded as `auth.security_alert.sent`). Alerts waiting out a mail outage therefore end in one email. One worker takes one job at a time (single API instance).
 - An alert goes out as one message per recipient (the login address, and `SECURITY_ALERT_EMAIL` for the alerts that have it): SMTP may accept one address and refuse the other, and nodemailer then resolves. Each accepted message is recorded as `auth.security_alert.sent` with the recipient role (`LOGIN` or `SECURITY_CONTACT`, never the address); a retry skips the roles already recorded, and a refused recipient fails the job so only that one is retried.

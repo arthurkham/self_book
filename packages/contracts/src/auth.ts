@@ -67,6 +67,19 @@ export const PasswordChangeRequestSchema = z.object({
 });
 export type PasswordChangeRequest = z.infer<typeof PasswordChangeRequestSchema>;
 
+/**
+ * `POST /api/auth/password/change` (`FULL`, Settings › Security): the current password, checked
+ * again (spec §2.3), and the new one. The rules for the new password are the same as at the first
+ * login and are checked by the API; a refused rule or a wrong current password is a field error
+ * (`newPassword` / `currentPassword`). On success the answer is `{ stage: 'FULL' }` and the cookie
+ * carries the session's new id.
+ */
+export const SettingsPasswordChangeRequestSchema = z.object({
+  currentPassword: z.string().min(1).max(PASSWORD_INPUT_MAX),
+  newPassword: z.string().min(1).max(PASSWORD_INPUT_MAX),
+});
+export type SettingsPasswordChangeRequest = z.infer<typeof SettingsPasswordChangeRequestSchema>;
+
 const TotpCodeSchema = z
   .string()
   .trim()

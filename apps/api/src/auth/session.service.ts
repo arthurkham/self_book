@@ -167,6 +167,34 @@ export class SessionService {
   }
 
   /**
+   * Gives an open `FULL` session a new id (a password change in the settings): the same row keeps
+   * its absolute expiry, login mark, browser and address, so the 30 days of the login are not
+   * extended; the old id stops working at once. Idle time starts over, the count of wrong
+   * re-checks too, and a draft of a new authenticator is dropped (it belonged to the old id).
+   * Null when the session is gone. Set the cookie only after the commit.
+   */
+  async rotate(
+    tx: Db,
+    idHash: string,
+    userId: string,
+    now: Date = new Date(),
+  ): Promise<IssuedSession | null> {
+    const token = generateSessionToken();
+    const [rotated] = await tx
+      .update(sessions)
+      .set({
+        idHash: hashSessionToken(token),
+        lastUsedAt: now,
+        failedRechecks: 0,
+        totpPendingSecretEnc: null,
+        totpPendingStartedAt: null,
+      })
+      .where(and(openFull(idHash, now), eq(sessions.userId, userId)))
+      .returning({ expiresAt: sessions.expiresAt });
+    return rotated ? { token, expiresAt: rotated.expiresAt } : null;
+  }
+
+  /**
    * Sends an open `FULL` session back to `RECOVERY_CODES` (authenticator replaced, codes
    * re-issued): the panel stays closed until a new set is confirmed, which issues a new `FULL`
    * session. Lives 15 minutes from now, like any unfinished stage. The session is marked as a

@@ -31,13 +31,15 @@ export interface BookingRescheduledEvent {
 
 /**
  * What an alert is about (ADR-0005): an unfinished login closed after wrong codes, a login with a
- * recovery code, a new authenticator, a new set of recovery codes confirmed after a re-issue.
+ * recovery code, a new authenticator, a new set of recovery codes confirmed after a re-issue, a
+ * password changed in the settings.
  */
 export type SecurityAlertKind =
   | 'LOGIN_SESSION_CLOSED'
   | 'RECOVERY_CODE_LOGIN'
   | 'AUTHENTICATOR_REPLACED'
-  | 'RECOVERY_CODES_REISSUED';
+  | 'RECOVERY_CODES_REISSUED'
+  | 'PASSWORD_CHANGED';
 
 /** A security event the account owner must hear about (ADR-0005). Payload: `SecurityAlertEvent`. */
 /** Who an alert email goes to: the account's login address, or `SECURITY_ALERT_EMAIL`. */

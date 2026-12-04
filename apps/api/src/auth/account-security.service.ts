@@ -16,13 +16,20 @@ import { draftExpired, SessionClosedException, unauthenticated } from './auth-er
 import { acceptTotpStep, type StepResult } from './auth.service';
 import { renewalClock } from './recovery-code-sets';
 import { CLOCK, type Clock } from './clock';
+import { normalizePassword, passwordProblem } from './password-policy';
 import { PasswordService } from './password.service';
 import { RECHECK_SESSION_FAILURE_LIMIT, SecondFactorLimits } from './second-factor-limits';
 import { SecurityAlertsService } from './security-alerts.service';
-import { openFull, SessionService, UNFINISHED_SESSION_MS } from './session.service';
+import {
+  type IssuedSession,
+  openFull,
+  SessionService,
+  UNFINISHED_SESSION_MS,
+} from './session.service';
 import { generateTotpSecret, matchTotpStep, totpUri } from './totp';
+import { hashSessionToken } from './session-token';
 import { TotpLabels } from './totp-labels';
-import { type Tx, withUserLock } from './user-lock';
+import { type Tx, type UserRow, withUserLock } from './user-lock';
 
 /** A draft of a new authenticator lives this long after its checks passed (ADR-0005). */
 export const TOTP_REPLACEMENT_DRAFT_MS = UNFINISHED_SESSION_MS;
@@ -37,10 +44,11 @@ interface Factors {
 type Wrong = 'PASSWORD' | 'TOTP';
 
 /**
- * Settings › Security actions that change the second factor (spec §2.3–2.4, ADR-0005): replacing
- * the authenticator and re-issuing recovery codes. Each re-checks the factors it needs within
- * the in-memory limits; wrong re-checks in a row close the session. Both end at the
- * `RECOVERY_CODES` step of the login wizard, which issues a new `FULL` session.
+ * Settings › Security actions (spec §2.3–2.4, ADR-0005): changing the password, replacing the
+ * authenticator and re-issuing recovery codes. Each re-checks the factors it needs within the
+ * in-memory limits; wrong re-checks in a row close the session. Replacing the authenticator and
+ * re-issuing end at the `RECOVERY_CODES` step of the login wizard, which issues a new `FULL`
+ * session; a password change gives the session a new id in place.
  */
 @Injectable()
 export class AccountSecurityService {
@@ -57,6 +65,61 @@ export class AccountSecurityService {
     private readonly alerts: SecurityAlertsService,
     private readonly labels: TotpLabels,
   ) {}
+
+  /**
+   * Changes the password (spec §2.3, ADR-0005). In R1 the only factor re-checked is the current
+   * password (a TOTP code is left for R2). Order: the limits (`429`), the current password
+   * (a wrong one is counted on the session), then the rules for the new password (a refused rule
+   * is not a wrong re-check). Argon2id runs before the user lock. In one transaction under the
+   * lock: the user and the session are checked again, the hash is replaced, the session gets a new
+   * id (it keeps the absolute expiry of its login), every other session is revoked, the event is
+   * audited and the alert queued. Set the cookie only after the commit.
+   */
+  async changePassword(
+    auth: AuthContext,
+    input: { currentPassword: string; newPassword: string },
+    meta: RequestMeta,
+  ): Promise<StepResult & { session: IssuedSession }> {
+    const user = await this.recheck(auth, meta, 'PASSWORD_CHANGE', {
+      currentPassword: input.currentPassword,
+    });
+    const problem =
+      passwordProblem(input.newPassword, user.email) ??
+      ((await this.passwords.verifyTyped(user.passwordHash, input.newPassword))
+        ? ('SAME_AS_CURRENT' as const)
+        : null);
+    if (problem) throw validationException([{ message: problem, path: ['newPassword'] }]);
+
+    const passwordHash = await this.passwords.hash(normalizePassword(input.newPassword));
+    return withUserLock(this.db, auth.userId, async (tx, current) => {
+      // Changed while it was being checked: what was checked proves nothing any more.
+      if (current.passwordHash !== user.passwordHash) throw unauthenticated();
+      const session = await this.sessions.rotate(tx, auth.sessionIdHash, auth.userId);
+      if (!session) throw unauthenticated();
+      await tx.update(users).set({ passwordHash }).where(eq(users.id, auth.userId));
+      const revokedSessions = await this.sessions.revokeOthers(
+        tx,
+        auth.userId,
+        hashSessionToken(session.token),
+      );
+
+      const eventId = randomUUID();
+      const alertQueued = await this.alerts.publish(tx, {
+        eventId,
+        kind: 'PASSWORD_CHANGED',
+        userId: auth.userId,
+        occurredAt: new Date().toISOString(),
+      });
+      await this.audit.record(tx, {
+        id: eventId,
+        type: 'auth.password.changed',
+        userId: auth.userId,
+        meta,
+        details: { source: 'SETTINGS', revokedSessions, alertQueued },
+      });
+      return { stage: 'FULL' as const, session };
+    });
+  }
 
   /**
    * Starts replacing the authenticator: the current password, plus a code of the current
@@ -201,13 +264,14 @@ export class AccountSecurityService {
    * Checks the factors of an action. Limits come first (`429` without checking anything); all
    * factors are checked, and a TOTP step is consumed only when every factor was right. Then the
    * session's count of wrong re-checks starts over. Otherwise one wrong re-check is counted.
+   * Returns the user as it was read for the check (its password hash is what was proven).
    */
   private async recheck(
     auth: AuthContext,
     meta: RequestMeta,
     action: RecheckAction,
     factors: Factors,
-  ): Promise<void> {
+  ): Promise<UserRow> {
     const now = this.clock.now();
     const attempts = this.limits.recheck(meta.ip ?? 'unknown', auth.userId, now, {
       password: factors.currentPassword !== undefined,
@@ -262,10 +326,10 @@ export class AccountSecurityService {
     });
     if (passed) {
       attempts.code?.right();
-      return;
+      return user;
     }
     if (!wrong.includes('TOTP')) attempts.code?.right();
-    await this.wrongRecheck(auth, meta, action, wrong);
+    return this.wrongRecheck(auth, meta, action, wrong);
   }
 
   /**

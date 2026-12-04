@@ -24,6 +24,8 @@ import {
   RecoveryCodesConfirmRequestSchema,
   type RecoveryCodesResponse,
   type RecoveryCodesStatusResponse,
+  type SettingsPasswordChangeRequest,
+  SettingsPasswordChangeRequestSchema,
   type StageResponse,
   type TotpCodeRequest,
   TotpCodeRequestSchema,
@@ -127,6 +129,23 @@ export class AuthController {
     @ReqMeta() meta: RequestMeta,
   ): Promise<StageResponse> {
     return { stage: (await this.auth.changePassword(auth, body.newPassword, meta)).stage };
+  }
+
+  /**
+   * Settings › Security: changes the password after the current one is checked again. The other
+   * sessions are revoked and this one gets a new id (the cookie is replaced after the commit).
+   */
+  @Post('password/change')
+  @AuthenticatedOnly()
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store')
+  changePasswordInSettings(
+    @Body({ schema: SettingsPasswordChangeRequestSchema }) body: SettingsPasswordChangeRequest,
+    @CurrentAuth() auth: AuthContext,
+    @ReqMeta() meta: RequestMeta,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<StageResponse> {
+    return this.step(res, () => this.account.changePassword(auth, body, meta));
   }
 
   /** POST, not GET: it may create the draft secret (no creation on a prefetch). */

@@ -6,7 +6,8 @@ import type { AlertRecipientRole, SecurityAlertEvent } from '../queue/events';
 type Target<T extends string> = { type: T; id: string };
 
 /** Actions in an open session that check a factor again (spec §2.3). */
-export type RecheckAction = 'TOTP_REPLACE_START' | 'TOTP_REPLACE' | 'RECOVERY_CODES_REISSUE';
+export type RecheckAction =
+  'TOTP_REPLACE_START' | 'TOTP_REPLACE' | 'RECOVERY_CODES_REISSUE' | 'PASSWORD_CHANGE';
 
 /**
  * Security events (spec §2.5, ADR-0005). Each type lists the only technical fields it may carry:
@@ -51,7 +52,13 @@ export type AuditEvent =
   | { type: 'auth.recovery_codes.reissue_started' }
   /** An unfinished login was deleted after too many wrong codes. */
   | { type: 'auth.login_session.closed'; details: { reason: 'WRONG_CODES'; alertQueued: boolean } }
-  | { type: 'auth.password.changed'; details: { source: 'FIRST_LOGIN'; revokedSessions: number } }
+  | {
+      type: 'auth.password.changed';
+      details:
+        | { source: 'FIRST_LOGIN'; revokedSessions: number }
+        /** Changed in Settings › Security; `alertQueued`: the email to the login address. */
+        | { source: 'SETTINGS'; revokedSessions: number; alertQueued: boolean };
+    }
   | { type: 'auth.recovery_codes.issued'; target: Target<'recovery_code_batch'> }
   /**
    * `revokedSessions`: other logins that waited for the same step and were deleted. `saved`: the

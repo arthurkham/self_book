@@ -3,8 +3,8 @@ import { defineConfig, devices } from '@playwright/test';
 import { STATE_FILE } from './tests/auth-files';
 
 /**
- * Raw results of the projects whose screens show recovery codes and TOTP keys (`setup`,
- * `recovery`). Nothing in it is uploaded by CI: a failing `expect` stores an ARIA snapshot of the
+ * Raw results of the projects whose screens show recovery codes, TOTP keys and passwords
+ * (`setup`, `recovery`, `password`). Nothing in it is uploaded by CI: a failing `expect` stores an ARIA snapshot of the
  * page in `error-context.md`, before any `afterEach` can blank the page.
  */
 const PRIVATE_DIR = 'test-results-private';
@@ -49,7 +49,7 @@ export default defineConfig({
     },
     {
       name: 'chromium',
-      testIgnore: /\.(final|recovery)\.spec\.ts/,
+      testIgnore: /\.(final|recovery|password)\.spec\.ts/,
       use: { ...devices['Desktop Chrome'], storageState: STATE_FILE },
       dependencies: ['setup'],
     },
@@ -69,6 +69,17 @@ export default defineConfig({
       outputDir: PRIVATE_DIR + '/recovery',
       use: { ...devices['Desktop Chrome'], trace: 'off', screenshot: 'off' },
       dependencies: ['final'],
+    },
+    // The password change in the settings replaces the admin's password and revokes every other
+    // session: it runs after `recovery`, which leaves the credentials file in its final state.
+    // No trace or screenshot and a private output directory, like `recovery`: the scenario types
+    // passwords.
+    {
+      name: 'password',
+      testMatch: /\.password\.spec\.ts/,
+      outputDir: PRIVATE_DIR + '/password',
+      use: { ...devices['Desktop Chrome'], trace: 'off', screenshot: 'off' },
+      dependencies: ['recovery'],
     },
   ],
 });
