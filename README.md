@@ -33,15 +33,17 @@ Only **Docker Desktop** (running) is needed: no Node, no pnpm.
 ./scripts/demo.sh reset      # fresh demo data: dates relative to today (do it before each showing)
 ./scripts/demo.sh down       # stop; the demo data is kept
 ./scripts/demo.sh down -v    # stop and delete the demo data
+./scripts/demo.sh totp       # current two-factor code of the demo admin
+./scripts/demo.sh totp --qr  # QR code to add the demo admin to an authenticator app (once)
 ```
 
 Developers can use the shortcuts `pnpm demo`, `pnpm demo:reset` and `pnpm demo:down`.
 
-| URL                           | What                                                            |
-| ----------------------------- | --------------------------------------------------------------- |
-| <http://localhost:8080>       | Salon landing page and guest booking                            |
-| <http://localhost:8080/admin> | Admin panel: `demo@studio-anna.example` / `demo-password-2026`  |
-| <http://localhost:8025>       | Mailpit: every email the demo sends (nothing leaves the laptop) |
+| URL                           | What                                                                                       |
+| ----------------------------- | ------------------------------------------------------------------------------------------ |
+| <http://localhost:8080>       | Salon landing page and guest booking                                                       |
+| <http://localhost:8080/admin> | Admin panel: `demo@studio-anna.example` / `demo-password-2026`, then the code from the app |
+| <http://localhost:8025>       | Mailpit: every email the demo sends (nothing leaves the laptop)                            |
 
 - The demo runs as its own Compose project `selfbook-demo` with its own database volume:
   `reset` and `down -v` never touch the development database.
@@ -54,6 +56,16 @@ Developers can use the shortcuts `pnpm demo`, `pnpm demo:reset` and `pnpm demo:d
 - **Mobile layout:** open the admin or the landing in Chrome, press `F12` (`⌥⌘I` on a Mac),
   turn on the device toolbar (`⇧⌘M` / `Ctrl+Shift+M`) and pick a phone, e.g. iPhone SE, then
   reload. Daily admin screens are designed for 360 px.
+- **Two-factor login:** the demo admin is created with TOTP already enabled (`APP_PROFILE=demo`,
+  `BOOTSTRAP_ADMIN_TOTP_SECRET` in `.env.demo`). Before the first showing, run
+  `./scripts/demo.sh totp --qr` and scan the QR with an authenticator app (Google Authenticator,
+  1Password, …); the QR contains the secret, so do it privately. At the showing, log in with the
+  password and the current code from the phone. Without a phone: `./scripts/demo.sh totp`.
+- **After updating from a version without two-factor login:** delete `.env.demo` (it is created
+  again from the example with the new variables), then either log in as before and go through the
+  first-login wizard (data kept), or recreate the demo with `./scripts/demo.sh down -v` and
+  `./scripts/demo.sh` — `down -v` **deletes all demo data**, the new admin is created with TOTP
+  already enabled.
 - Walkthrough for a showing: [`docs/manuals/demo-walkthrough.md`](docs/manuals/demo-walkthrough.md).
 
 ## Prerequisites
@@ -103,7 +115,25 @@ database and the demo emails are never reachable from the Wi-Fi the laptop is on
 On its first start the API creates the single SUPER_ADMIN from `BOOTSTRAP_ADMIN_EMAIL` /
 `BOOTSTRAP_ADMIN_PASSWORD` (see `.env.example`: `admin@example.com` / `change-me-dev-password`).
 Once the account exists these values are ignored; changing them does not change the password.
-To start over locally, reset the database: `pnpm infra:down -v && pnpm infra:up && pnpm db:migrate`.
+
+Login has two factors (spec §2.2–2.3, [ADR-0004](docs/adr/0004-login-stages-and-totp.md)): the
+password, then a 6-digit code from an authenticator app. Locally the admin is created with TOTP
+already enabled from `BOOTSTRAP_ADMIN_TOTP_SECRET` (allowed only with `APP_PROFILE=local`, `demo` or
+`e2e`), so there is no first-login wizard:
+
+```bash
+pnpm totp                # current code for the local admin (reads .env)
+```
+
+Without `BOOTSTRAP_ADMIN_TOTP_SECRET` (as in production) the first login goes through the wizard:
+new password → authenticator app → recovery codes. `ENCRYPTION_KEYS` must be set (see
+`.env.example`), or the API does not start.
+
+**After updating an existing database** to this version: add the new variables from
+`.env.example` to your `.env`, run `pnpm db:migrate` (it logs everyone out), then log in: the admin
+created earlier goes through the first-login wizard and keeps its data. Alternatively recreate the
+database so the bootstrap creates an admin with TOTP already enabled — this **deletes all local
+data**: `pnpm infra:down -v && pnpm infra:up && pnpm db:migrate`.
 
 ### Demo data
 

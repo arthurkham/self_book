@@ -40,6 +40,10 @@ services:
       COOKIE_SECURE: 'false'
       BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
       BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
+      # Field encryption and the pre-configured local / demo admin (ADR-0004, ticket 17).
+      ENCRYPTION_KEYS: ${ENCRYPTION_KEYS:-}
+      APP_PROFILE: ${APP_PROFILE:-}
+      BOOTSTRAP_ADMIN_TOTP_SECRET: ${BOOTSTRAP_ADMIN_TOTP_SECRET:-}
       # Local demo: every email lands in Mailpit (http://localhost:8025).
       SMTP_HOST: mailpit
       SMTP_PORT: '1025'

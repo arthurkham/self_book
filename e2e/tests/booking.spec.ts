@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 
-import { adminApi, loginAsAdmin, PHONE, waitForLanding } from './support';
+import { adminApi, PHONE, waitForLanding } from './support';
 
 const SERVICE = 'Manicure E2E';
 const GUEST = { name: 'Ewa Testowa', phone: '600 100 200' };
@@ -57,7 +57,10 @@ test.describe('guest booking', { tag: '@booking' }, () => {
     browser,
   }) => {
     // --- Guest, on a phone ---
-    const guestContext = await browser.newContext(PHONE);
+    const guestContext = await browser.newContext({
+      ...PHONE,
+      storageState: { cookies: [], origins: [] },
+    });
     const guest = await guestContext.newPage();
     await guest.goto('/');
     await guest.getByRole('link', { name: 'Zarezerwuj wizytę' }).first().click();
@@ -86,7 +89,7 @@ test.describe('guest booking', { tag: '@booking' }, () => {
     // --- Admin, on a desktop ---
     const adminContext = await browser.newContext();
     const admin = await adminContext.newPage();
-    await loginAsAdmin(admin);
+    await admin.goto('/admin');
 
     const badge = admin.getByRole('button', { name: `Nowe rezerwacje: ${newBefore + 1}` });
     await expect(badge).toBeVisible();

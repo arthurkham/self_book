@@ -25,6 +25,7 @@ R1 is delivered in two milestones. M2 work starts only after a contract with the
 - Demo data from a `seed:demo` script: salon profile, services, weekly schedule, sample bookings and clients.
 - Config from a local gitignored `.env.demo` with demo-only values (never production secrets). No Infisical.
 - Scope: landing + guest booking + confirmation page, admin login, calendar (desktop and mobile layouts, drag-and-drop), manual booking, time blocks, services, schedule, salon profile, client list with blocking, emails visible in Mailpit, one Playwright E2E test (guest books on landing → booking appears in the admin calendar) run locally.
+- Two-factor login (ticket 17, delivered after M1) also runs in the demo: the demo admin is created with TOTP already enabled (`BOOTSTRAP_ADMIN_TOTP_SECRET`, profile `demo`, §2.2) and logs in with a code from a phone; `./scripts/demo.sh totp --qr` prepares the phone once.
 - Not required for M1: forced password change, TOTP / recovery codes, password reset, Break-Glass, client anonymization/export, Infisical, Sentry, CI/CD, `deploy.sh`, backups, UptimeRobot, manuals.
 
 **M2 — Production (after the contract).**
@@ -50,11 +51,15 @@ R1 is delivered in two milestones. M2 work starts only after a contract with the
 - SUPER_ADMIN is a flag on `users` (`is_super_admin`); a partial unique index allows at most one. R2 role tables are added alongside (additive).
 - R2: configurable RBAC profiles (no migrations per change) + impersonation, delivered as additive-only migration.
 
-### 2.2 Bootstrap
+### 2.2 Bootstrap and first login
 
 - SUPER_ADMIN created from secrets `BOOTSTRAP_ADMIN_EMAIL` / `BOOTSTRAP_ADMIN_PASSWORD` only if no SUPER_ADMIN exists. A `master_profiles` row is created with it.
-- First login forces: password change → TOTP enrollment → recovery codes.
-- The login email is never shown publicly: the salon's public contact email is a separate field and may not equal the login email (validated on save, ticket 17). By default the login email also receives booking notifications (§5.5); that is delivery, not publication.
+- First login forces, in this order and without skipping: password change → TOTP enrollment → recovery codes (ticket 17, [ADR-0004](../adr/0004-login-stages-and-totp.md)). The stage is derived from the user on every login, so an interrupted wizard continues where it stopped (§2.3).
+- **Password rules:** 12–256 Unicode code points after NFC normalization (as typed, before normalization, the API accepts up to 1024, both for a new password and at login); not the current password, not the login email or its part before `@` (case-insensitive), not in the common-password list of `@zxcvbn-ts/language-common` (MIT; its entries of 12+ characters, as shorter ones fail the length rule); no composition rules, no external breach lookups (NIST SP 800-63B). Hashes created before NFC normalization keep verifying until the next change. A changed password revokes the user's other sessions.
+- **TOTP:** RFC 6238, HMAC-SHA-1, 6 digits, 30-second step, 160-bit secret in Base32; the previous, current and next step are accepted, a step at or before the last accepted one is refused (replay). The `otpauth://` URI uses the salon name (or `selfbook`) as issuer and the login email as account. The QR code is drawn in the browser; the URI is never logged.
+- **Recovery codes:** 8 codes `xxxxx-xxxxx` (Crockford Base32, 50 bits), each hashed with Argon2id, shown once with copy / download `.txt` (salon name, login email, date and the codes); to finish, the user ticks "I saved the codes" and confirms the current set (`batch_id`). A new set replaces the previous one. Login with a recovery code and re-issuing codes from the settings: ticket 18.
+- **Pre-configured admin for local, demo and E2E:** with `BOOTSTRAP_ADMIN_TOTP_SECRET` (Base32, 20 bytes) the bootstrap creates the admin with TOTP enabled, no forced password change and recovery codes waived. Allowed only with `APP_PROFILE` = `local`, `demo` or `e2e`; with another or no profile the API does not start. Production uses `APP_PROFILE=production` without the secret (ticket 21). `pnpm totp` and `./scripts/demo.sh totp [--qr]` print the current code.
+- The login email is never shown publicly: the salon's public contact email is a separate field and may not equal the login email (validated on save, §9.3). By default the login email also receives booking notifications (§5.5); that is delivery, not publication.
 
 ### 2.3 Sessions (server-side, no JWT)
 
@@ -62,6 +67,10 @@ R1 is delivered in two milestones. M2 work starts only after a contract with the
 - Table `sessions`: `id_hash`, `user_id`, `user_agent`, `ip`, `created_at`, `last_used_at` (updated at most once per minute), `expires_at`.
 - Lifetime: 7 days idle, 30 days absolute.
 - New `sid` issued on login and after TOTP verification (session fixation protection).
+- **Login stages** (ticket 17): `sessions.stage` is `PASSWORD_CHANGE`, `TOTP_SETUP`, `RECOVERY_CODES`, `TOTP_VERIFY` or `FULL`. A session that is not `FULL` expires 15 minutes after the password check and reaches only the endpoints of its stage; every other endpoint answers `401 STAGE_REQUIRED` with the current stage. At login: `must_change_password` → `PASSWORD_CHANGE`; no TOTP yet → `TOTP_SETUP`; otherwise `TOTP_VERIFY`, then `RECOVERY_CODES` if the current set was never confirmed. Becoming `FULL` replaces the session with a new one (new `sid`, normal lifetime) in one transaction. Issuing a session, every step and every counted wrong code run under a lock of the user row and re-check the user and the session (stage, expiry, wrong-code limit) inside it. The TOTP code that confirms a new secret counts as the second factor of that session.
+- **TOTP limits:** 5 wrong codes delete the unfinished session; 10 attempts per IP and 20 wrong codes per user in 15 minutes across both TOTP endpoints (`429`). Attempts still in flight count against the user limit. The per-IP and per-user counters live in memory (single API instance) and reset on restart.
+- Auth API (`/api/auth`, contracts in `packages/contracts`): `POST /login`, `GET /me` (`{ stage }`, plus `email` when `FULL`), `POST /password`, `POST /totp/setup/start` (returns the same draft `otpauthUri` within a session), `POST /totp/setup`, `POST /totp/verify`, `POST /recovery-codes`, `POST /recovery-codes/confirm`, `POST /logout`. Errors: `STAGE_REQUIRED`, `INVALID_CODE`, `STALE_BATCH`, `429`. Responses that carry a secret or codes are `Cache-Control: no-store`.
+- Migration `0009` deleted all sessions: a session opened before ticket 17 cannot become `FULL` by default.
 - Revocation = delete row. All other sessions revoked on: password change, TOTP reset, recovery-code login, Break-Glass.
 - CSRF: `SameSite=Strict` + `Origin` header check on all state-changing requests (missing `Origin` is rejected).
 - Login: generic `INVALID_CREDENTIALS` for unknown email and wrong password (same timing); rate limit 10 attempts per 15 min per client IP → 429. Client IP from `X-Forwarded-For` set by Caddy (the API trusts loopback/private proxies only).
@@ -202,6 +211,7 @@ R1 is delivered in two milestones. M2 work starts only after a contract with the
 ### 9.3 Salon profile & settings
 
 - `salon_settings`: a single row with one JSONB document validated by Zod (`SalonSettingsSchema` in contracts); every field has a default, so documents from older versions stay valid. Fields: name, description per locale, structured address (street, postal code, city, ISO country code), phone (E.164), email, links (website, Instagram, Facebook, TikTok, map), privacy policy text per locale, timezone, currency, slot rules, anti-spam limits, `allow_buffer_past_closing`, landing language, admin language, notifications (optional separate email for booking notifications, §5.5).
+- The public contact `email` may not equal the SUPER_ADMIN's login email (trimmed, case-insensitive): saving it answers `400 VALIDATION_ERROR` on `email` (ticket 17). The separate notification address may equal it. An address saved before this rule stays on the landing until the next save.
 - **Timezone (`Europe/Warsaw`) and currency (`PLN`) are fixed per installation:** shown read-only in the admin, never changed by the API; changed only by the developer directly in the database.
 - `GET /api/salon/public` exposes only what the landing shows (no slot rules, no anti-spam limits, no notification address).
 - Landing opening hours derived from the schedule.
@@ -243,7 +253,8 @@ R1 is delivered in two milestones. M2 work starts only after a contract with the
 - No feature-flag system. Business toggles → `salon_settings`; infra toggles → presence of env keys/secrets (e.g. Sentry DSN). A future `enabled_modules` setting may gate R3/R4 modules.
 - Secrets in Infisical Cloud (EU), separate free-tier org per client, created by Artur.
 - Ownership handover: invite client as Admin → remove Artur → rotate all secrets.
-- Field encryption: AES-256-GCM, key version prefixed in the ciphertext (`v1:…`), keys from `ENCRYPTION_KEYS`. R1 encrypts TOTP secrets. Rotation CLI deferred (the format already allows it).
+- Field encryption: AES-256-GCM (random 12-byte IV, 16-byte tag), stored as `vN:<base64(iv | ciphertext | tag)>`; keys from `ENCRYPTION_KEYS=v1:<base64 32 bytes>[,v2:…]`, the highest version encrypts, the prefix picks the key to decrypt; the API does not start without valid keys. The AAD binds each value to its field and owner (`totp:pending:<user_id>`, `totp:active:<user_id>`). R1 encrypts TOTP secrets. Rotation: add a version, keep old keys while any row uses them; rotation CLI deferred.
+- `APP_PROFILE` (`local`, `demo`, `e2e`, `production`) names the deployment; it gates `BOOTSTRAP_ADMIN_TOTP_SECRET` (§2.2).
 
 ## 15. External integrations
 

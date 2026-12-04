@@ -3,6 +3,7 @@
 // hand-written SQL migrations under ./drizzle.
 import { sql } from 'drizzle-orm';
 import {
+  bigint,
   boolean,
   check,
   date,
@@ -41,11 +42,24 @@ export const users = pgTable(
     /** Argon2id PHC string. */
     passwordHash: text('password_hash').notNull(),
     isSuperAdmin: boolean('is_super_admin').notNull().default(false),
-    /** Forced password change on first login (enforced in ticket 17). */
+    /** Forced password change on first login (ticket 17). */
     mustChangePassword: boolean('must_change_password').notNull().default(true),
+    /** Active TOTP secret, AES-256-GCM `vN:…` with AAD `totp:active:<id>` (ADR-0004). */
+    totpSecretEnc: text('totp_secret_enc'),
+    totpEnabledAt: timestamp('totp_enabled_at', { withTimezone: true }),
+    /** Time step of the last accepted TOTP code: a code at or before it is a replay. */
+    totpLastStep: bigint('totp_last_step', { mode: 'number' }),
+    /** Recovery codes are confirmed when this equals the batch of the user's current codes. */
+    recoveryCodesConfirmedBatchId: uuid('recovery_codes_confirmed_batch_id'),
+    /** Set only by the local / demo / e2e bootstrap: no recovery codes are issued (ADR-0004). */
+    recoveryCodesWaivedAt: timestamp('recovery_codes_waived_at', { withTimezone: true }),
     ...timestamps,
   },
   (t) => [
+    check(
+      'users_totp_enabled_with_secret',
+      sql`(${t.totpSecretEnc} IS NULL) = (${t.totpEnabledAt} IS NULL)`,
+    ),
     uniqueIndex('users_email_key').on(t.email),
     check('users_email_normalized', sql`${t.email} = lower(btrim(${t.email}))`),
     // At most one SUPER_ADMIN can ever exist.
@@ -59,6 +73,34 @@ export const users = pgTable(
  * Server-side sessions (spec §2.3). The cookie carries a random token; only its
  * SHA-256 hash (hex) is stored, so a database leak does not leak live sessions.
  */
+/**
+ * Recovery codes (ADR-0004): each code hashed with Argon2id. A new set (`batch_id`) replaces
+ * the previous one; login with a code comes with ticket 18 (`used_at`).
+ */
+export const recoveryCodes = pgTable(
+  'recovery_codes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    batchId: uuid('batch_id').notNull(),
+    codeHash: text('code_hash').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    usedAt: timestamp('used_at', { withTimezone: true }),
+  },
+  (t) => [index('recovery_codes_user_id_batch_id_idx').on(t.userId, t.batchId)],
+);
+
+/** Login stage of a session (spec §2.3, ADR-0004); only `FULL` reaches the panel. */
+export const sessionStage = pgEnum('session_stage', [
+  'PASSWORD_CHANGE',
+  'TOTP_SETUP',
+  'RECOVERY_CODES',
+  'TOTP_VERIFY',
+  'FULL',
+]);
+
 export const sessions = pgTable(
   'sessions',
   {
@@ -71,8 +113,14 @@ export const sessions = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     /** Idle timeout is measured from here; updated at most once per minute. */
     lastUsedAt: timestamp('last_used_at', { withTimezone: true }).notNull().defaultNow(),
-    /** Absolute expiry: created_at + 30 days. */
+    /** Absolute expiry: created_at + 30 days (`FULL`) or + 15 minutes (any other stage). */
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    /** No default: every session states its stage, nothing becomes `FULL` implicitly. */
+    stage: sessionStage('stage').notNull(),
+    /** Wrong TOTP codes in this unfinished session; the 5th deletes it. */
+    failedAttempts: smallint('failed_attempts').notNull().default(0),
+    /** Draft TOTP secret of the `TOTP_SETUP` stage, AAD `totp:pending:<user_id>`. */
+    totpPendingSecretEnc: text('totp_pending_secret_enc'),
   },
   (t) => [
     index('sessions_user_id_idx').on(t.userId),

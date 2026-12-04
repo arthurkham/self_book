@@ -7,6 +7,7 @@ import {
   Button,
   ButtonLink,
   Checkbox,
+  Code,
   ConfirmDialog,
   DescriptionList,
   Dialog,
@@ -226,6 +227,10 @@ export function UiShowcase() {
         <Text tone="success" size="sm">
           Saved.
         </Text>
+        <Text size="sm">
+          Inline code <Code>7kq2m-9xw4d</Code>
+        </Text>
+        <Code block>JBSW Y3DP EHPK 3PXP JBSW Y3DP EHPK 3PXP</Code>
         <div>
           <Button onClick={() => showToast('The booking was moved back: the time is taken.')}>
             Show toast

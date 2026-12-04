@@ -1,5 +1,5 @@
 import { Controller, Get, type INestApplication } from '@nestjs/common';
-import { ApiErrorSchema, MeResponseSchema } from '@selfbook/contracts';
+import { ApiErrorSchema, MeResponseSchema, StageResponseSchema } from '@selfbook/contracts';
 import { Pool } from 'pg';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -8,16 +8,16 @@ import { AuthenticatedOnly, RequirePermission } from '../src/auth/access.decorat
 import { BootstrapAdminService } from '../src/auth/bootstrap-admin.service';
 import { LOGIN_RATE_LIMIT } from '../src/auth/auth.controller';
 import { PasswordService } from '../src/auth/password.service';
+import { SessionService } from '../src/auth/session.service';
 import { hashSessionToken } from '../src/auth/session-token';
 import { createTestApp, TEST_ORIGIN } from './support/app';
+import { loginCookie, sessionCookieOf as sessionCookie, TEST_ADMIN_ENV } from './support/auth';
 import { migrateTestDatabase, startTestDatabase, type TestDatabase } from './support/database';
 
-const ADMIN_EMAIL = 'owner@example.com';
-const ADMIN_PASSWORD = 'correct horse battery staple';
-const BOOTSTRAP_ENV = {
-  BOOTSTRAP_ADMIN_EMAIL: ADMIN_EMAIL,
-  BOOTSTRAP_ADMIN_PASSWORD: ADMIN_PASSWORD,
-};
+const ADMIN_EMAIL = TEST_ADMIN_ENV.BOOTSTRAP_ADMIN_EMAIL;
+const ADMIN_PASSWORD = TEST_ADMIN_ENV.BOOTSTRAP_ADMIN_PASSWORD;
+/** The admin is created with TOTP enabled: a password login stops at `TOTP_VERIFY`. */
+const BOOTSTRAP_ENV = TEST_ADMIN_ENV;
 
 /** Routes used only to exercise the access guards. */
 @Controller('probe')
@@ -41,14 +41,6 @@ class ProbeController {
   }
 }
 
-/** Extracts the raw `sid=<token>` pair from a response's Set-Cookie header. */
-function sessionCookie(res: request.Response): string {
-  const header = ([] as string[]).concat(res.headers['set-cookie'] ?? []);
-  const sid = header.find((c) => c.startsWith('sid='));
-  if (!sid) throw new Error('No sid cookie set');
-  return sid.split(';')[0]!;
-}
-
 describe('auth', () => {
   let db: TestDatabase;
   let pool: Pool;
@@ -57,6 +49,8 @@ describe('auth', () => {
   const http = () => request(app.getHttpServer());
   const login = (email = ADMIN_EMAIL, password = ADMIN_PASSWORD) =>
     http().post('/api/auth/login').set('Origin', TEST_ORIGIN).send({ email, password });
+  /** Password + TOTP: a `FULL` session. */
+  const fullLogin = () => loginCookie(app);
 
   beforeAll(async () => {
     db = await startTestDatabase();
@@ -83,17 +77,27 @@ describe('auth', () => {
     it('creates exactly one SUPER_ADMIN with a master profile', async () => {
       const admins = await pool.query(
         `SELECT u.email, u.is_super_admin, u.must_change_password, u.password_hash,
+                u.totp_secret_enc, u.totp_enabled_at IS NOT NULL AS totp,
+                u.recovery_codes_waived_at IS NOT NULL AS waived,
                 (SELECT count(*) FROM master_profiles m WHERE m.user_id = u.id)::int AS profiles
            FROM users u`,
       );
       expect(admins.rows).toHaveLength(1);
+      // Pre-set TOTP secret (local profile): configured, no first-login wizard (ADR-0004).
       expect(admins.rows[0]).toMatchObject({
         email: ADMIN_EMAIL,
         is_super_admin: true,
-        must_change_password: true,
+        must_change_password: false,
+        totp: true,
+        waived: true,
         profiles: 1,
       });
       expect(admins.rows[0].password_hash).toMatch(/^\$argon2id\$/);
+      // Stored encrypted, never as the Base32 secret.
+      expect(admins.rows[0].totp_secret_enc).toMatch(/^v1:/);
+      expect(admins.rows[0].totp_secret_enc).not.toContain(
+        TEST_ADMIN_ENV.BOOTSTRAP_ADMIN_TOTP_SECRET,
+      );
     });
 
     it('is idempotent and never overwrites the existing account', async () => {
@@ -122,10 +126,7 @@ describe('auth', () => {
     it('issues a hardened session cookie and stores only its hash', async () => {
       const res = await login();
       expect(res.status).toBe(200);
-      expect(MeResponseSchema.parse(res.body).user).toMatchObject({
-        email: ADMIN_EMAIL,
-        isSuperAdmin: true,
-      });
+      expect(StageResponseSchema.parse(res.body)).toEqual({ stage: 'TOTP_VERIFY' });
 
       const setCookie = ([] as string[]).concat(res.headers['set-cookie'] ?? []).join('\n');
       expect(setCookie).toMatch(/sid=[A-Za-z0-9_-]{43};/);
@@ -135,11 +136,20 @@ describe('auth', () => {
       expect(setCookie).toMatch(/Path=\//);
 
       const token = sessionCookie(res).slice('sid='.length);
-      const rows = await pool.query('SELECT id_hash, expires_at - created_at AS ttl FROM sessions');
+      const rows = await pool.query(
+        'SELECT id_hash, stage, expires_at - created_at AS ttl FROM sessions',
+      );
       expect(rows.rows).toHaveLength(1);
       expect(rows.rows[0].id_hash).toBe(hashSessionToken(token));
       expect(rows.rows[0].id_hash).not.toContain(token);
-      expect(rows.rows[0].ttl).toMatchObject({ days: 30 });
+      // An unfinished session lives 15 minutes (spec §2.3).
+      expect(rows.rows[0]).toMatchObject({ stage: 'TOTP_VERIFY', ttl: { minutes: 15 } });
+    });
+
+    it('gives a FULL session the normal 30-day lifetime', async () => {
+      await fullLogin();
+      const rows = await pool.query('SELECT stage, expires_at - created_at AS ttl FROM sessions');
+      expect(rows.rows).toEqual([{ stage: 'FULL', ttl: expect.objectContaining({ days: 30 }) }]);
     });
 
     it('matches the email case-insensitively', async () => {
@@ -222,10 +232,10 @@ describe('auth', () => {
 
   describe('sessions', () => {
     it('authenticates /me with the cookie and rejects missing or forged cookies', async () => {
-      const cookie = sessionCookie(await login());
+      const cookie = await fullLogin();
       const me = await http().get('/api/auth/me').set('Cookie', cookie);
       expect(me.status).toBe(200);
-      expect(MeResponseSchema.parse(me.body).user.email).toBe(ADMIN_EMAIL);
+      expect(MeResponseSchema.parse(me.body)).toEqual({ stage: 'FULL', email: ADMIN_EMAIL });
 
       for (const bad of [undefined, 'sid=forged', `sid=${'A'.repeat(43)}`]) {
         const req = http().get('/api/auth/me');
@@ -243,7 +253,7 @@ describe('auth', () => {
       ],
       ['idle', `UPDATE sessions SET last_used_at = now() - interval '7 days 1 minute'`],
     ])('rejects and deletes a session past its %s timeout', async (_, sql) => {
-      const cookie = sessionCookie(await login());
+      const cookie = await fullLogin();
       await pool.query(sql);
       expect((await http().get('/api/auth/me').set('Cookie', cookie)).status).toBe(401);
       const rows = await pool.query('SELECT count(*)::int AS n FROM sessions');
@@ -251,7 +261,7 @@ describe('auth', () => {
     });
 
     it('refreshes last_used_at at most once per minute', async () => {
-      const cookie = sessionCookie(await login());
+      const cookie = await fullLogin();
       await pool.query(`UPDATE sessions SET last_used_at = now() - interval '30 seconds'`);
       const recent = await pool.query('SELECT last_used_at FROM sessions');
       await http().get('/api/auth/me').set('Cookie', cookie);
@@ -267,7 +277,7 @@ describe('auth', () => {
     });
 
     it('logout deletes the session and clears the cookie', async () => {
-      const cookie = sessionCookie(await login());
+      const cookie = await fullLogin();
       const res = await http()
         .post('/api/auth/logout')
         .set('Origin', TEST_ORIGIN)
@@ -290,16 +300,18 @@ describe('auth', () => {
   describe('access guard', () => {
     async function loginAsStaff(): Promise<string> {
       const hash = await app.get(PasswordService).hash('staff-password-123');
-      await pool.query(
+      const { rows } = await pool.query(
         `INSERT INTO users (email, password_hash, is_super_admin) VALUES ('staff@example.com', $1, false)
-         ON CONFLICT (email) DO NOTHING`,
+         ON CONFLICT (email) DO UPDATE SET email = excluded.email RETURNING id`,
         [hash],
       );
-      return sessionCookie(await login('staff@example.com', 'staff-password-123'));
+      // The login stages are covered elsewhere: a FULL session for a user without the permission.
+      const { token } = await app.get(SessionService).create(rows[0].id, {}, 'FULL');
+      return `sid=${token}`;
     }
 
     it('lets SUPER_ADMIN through permission checks', async () => {
-      const cookie = sessionCookie(await login());
+      const cookie = await fullLogin();
       expect((await http().get('/api/probe/permission').set('Cookie', cookie)).status).toBe(200);
     });
 
@@ -315,8 +327,20 @@ describe('auth', () => {
       expect((await http().get('/api/probe/permission')).status).toBe(401);
     });
 
-    it('denies routes that declare no access rule, even for SUPER_ADMIN', async () => {
+    it('lets an unfinished session reach no protected route (STAGE_REQUIRED)', async () => {
       const cookie = sessionCookie(await login());
+      for (const path of ['/api/probe/permission', '/api/probe/authenticated']) {
+        const res = await http().get(path).set('Cookie', cookie);
+        expect(res.status).toBe(401);
+        expect(ApiErrorSchema.parse(res.body).error).toMatchObject({
+          code: 'STAGE_REQUIRED',
+          details: { stage: 'TOTP_VERIFY' },
+        });
+      }
+    });
+
+    it('denies routes that declare no access rule, even for SUPER_ADMIN', async () => {
+      const cookie = await fullLogin();
       expect((await http().get('/api/probe/undeclared').set('Cookie', cookie)).status).toBe(403);
     });
   });

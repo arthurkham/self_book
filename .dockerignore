@@ -3,6 +3,7 @@
 **/.next
 **/coverage
 .env*
+e2e/.auth
 .local-notes
 docs
 *.log

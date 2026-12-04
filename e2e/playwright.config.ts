@@ -1,5 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
+import { STATE_FILE } from './tests/auth-files';
+
 /**
  * End-to-end tests (spec §7 "Radar"), tagged by module (`@booking`, `@auth`).
  * `pnpm e2e` starts a throwaway Compose stack on http://localhost:8090 with an empty database,
@@ -23,5 +25,14 @@ export default defineConfig({
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    // Signs the admin in once (on the E2E stack: the whole first login). No trace or screenshot:
+    // they would hold the TOTP secret and the recovery codes.
+    { name: 'setup', testMatch: /login\.setup\.ts/, use: { trace: 'off', screenshot: 'off' } },
+    {
+      name: 'chromium',
+      use: { ...devices['Desktop Chrome'], storageState: STATE_FILE },
+      dependencies: ['setup'],
+    },
+  ],
 });

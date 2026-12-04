@@ -19,6 +19,7 @@
     "db:generate": "pnpm --filter @selfbook/api db:generate",
     "db:migrate": "pnpm --filter @selfbook/api db:migrate",
     "seed:demo": "pnpm --filter @selfbook/api seed:demo",
+    "totp": "pnpm --filter @selfbook/api totp",
     "infra:up": "docker compose up -d --wait",
     "infra:down": "docker compose down",
     "stack:up": "docker compose -f compose.yaml -f compose.stack.yaml up -d --build",

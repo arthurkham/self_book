@@ -1,4 +1,4 @@
-import { type AuthUser, MeResponseSchema } from '@selfbook/contracts';
+import { type MeResponse, MeResponseSchema } from '@selfbook/contracts';
 import { cookies } from 'next/headers';
 
 import { apiGet } from './api';
@@ -13,15 +13,16 @@ export async function sessionCookieHeader(): Promise<string | null> {
 }
 
 /**
- * Server-side session check for admin pages: asks the API who owns the `sid` cookie.
- * Returns null when there is no valid session. Throws if the API is unavailable,
- * so an outage shows an error instead of a misleading login form.
+ * Server-side session check for admin pages: asks the API about the `sid` cookie and returns the
+ * session's login stage (plus the login email once it is `FULL`), or null without a valid
+ * session. Throws if the API is unavailable, so an outage shows an error instead of a
+ * misleading login form. Which screen a stage belongs to: `./login-stage`.
  */
-export async function getCurrentUser(): Promise<AuthUser | null> {
+export async function getSession(): Promise<MeResponse | null> {
   const cookie = await sessionCookieHeader();
   if (!cookie) return null;
   const res = await apiGet('/api/auth/me', { cookie });
   if (res.status === 401) return null;
   if (!res.ok) throw new Error(`Session check failed with HTTP ${res.status}`);
-  return MeResponseSchema.parse(await res.json()).user;
+  return MeResponseSchema.parse(await res.json());
 }

@@ -1,5 +1,10 @@
 import { z } from 'zod';
 
+import { parseEncryptionKeys } from '../crypto/encryption-keys';
+
+/** Deployments that may create an admin with a pre-set TOTP secret (ADR-0004). */
+export const LOCAL_PROFILES = ['local', 'demo', 'e2e'] as const;
+
 const EnvSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -19,6 +24,25 @@ const EnvSchema = z
     /** One-time SUPER_ADMIN bootstrap (spec §2.2). Ignored once a SUPER_ADMIN exists. */
     BOOTSTRAP_ADMIN_EMAIL: z.email().optional(),
     BOOTSTRAP_ADMIN_PASSWORD: z.string().min(12).max(256).optional(),
+    /**
+     * Creates the SUPER_ADMIN with TOTP already enabled (RFC 4648 Base32, 20 bytes): local, demo
+     * and E2E only, see `APP_PROFILE`. Never set in production (ADR-0004).
+     */
+    BOOTSTRAP_ADMIN_TOTP_SECRET: z
+      .string()
+      .regex(/^[A-Z2-7]{32}$/, 'Expected 32 Base32 characters (RFC 4648, 20 bytes, no padding)')
+      .optional(),
+    /** The deployment (spec §14). Gates `BOOTSTRAP_ADMIN_TOTP_SECRET`. */
+    APP_PROFILE: z.enum([...LOCAL_PROFILES, 'production']).optional(),
+    /** Field encryption keys (spec §14); required, parsed at start. */
+    ENCRYPTION_KEYS: z.string().transform((raw, ctx) => {
+      try {
+        return parseEncryptionKeys(raw);
+      } catch (err) {
+        ctx.addIssue({ code: 'custom', message: (err as Error).message });
+        return z.NEVER;
+      }
+    }),
     /**
      * Outgoing email (spec §15). Without `SMTP_HOST` no email is sent: a warning is logged and
      * health reports `mailer: degraded`. Local default: Mailpit on localhost:1025.
@@ -46,6 +70,15 @@ const EnvSchema = z
     {
       message: 'BOOTSTRAP_ADMIN_EMAIL and BOOTSTRAP_ADMIN_PASSWORD must be set together',
       path: ['BOOTSTRAP_ADMIN_PASSWORD'],
+    },
+  )
+  .refine(
+    (e) =>
+      e.BOOTSTRAP_ADMIN_TOTP_SECRET === undefined ||
+      (LOCAL_PROFILES as readonly string[]).includes(e.APP_PROFILE ?? ''),
+    {
+      message: 'BOOTSTRAP_ADMIN_TOTP_SECRET is allowed only with APP_PROFILE=local, demo or e2e',
+      path: ['BOOTSTRAP_ADMIN_TOTP_SECRET'],
     },
   )
   .refine((e) => e.SMTP_HOST === undefined || e.MAIL_FROM !== undefined, {

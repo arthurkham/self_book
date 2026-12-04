@@ -1,0 +1,10 @@
+.code {
+  font-family: var(--font-family-mono);
+}
+
+.block {
+  display: block;
+  font-size: var(--font-size-md);
+  overflow-wrap: anywhere;
+  user-select: all;
+}

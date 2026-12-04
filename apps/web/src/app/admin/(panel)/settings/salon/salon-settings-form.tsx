@@ -4,6 +4,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import {
   ApiErrorSchema,
   LOCALES,
+  LOGIN_EMAIL_ERROR,
   type SalonSettings,
   type SalonSettingsUpdate,
   type SalonSettingsUpdateInput,
@@ -102,14 +103,14 @@ export function SalonSettingsForm({
   });
 
   /** The translated error of a field, if it has one. */
-  const errorFor = (name: FieldPath<Values>) =>
-    get(errors, name)
-      ? name === 'name'
-        ? t('errors.nameRequired')
-        : name === 'notifications.email'
-          ? t('errors.notificationEmail')
-          : t('errors.invalid')
-      : undefined;
+  const errorFor = (name: FieldPath<Values>) => {
+    const error = get(errors, name) as { message?: string } | undefined;
+    if (!error) return undefined;
+    if (error.message === LOGIN_EMAIL_ERROR) return t('errors.loginEmail');
+    if (name === 'name') return t('errors.nameRequired');
+    if (name === 'notifications.email') return t('errors.notificationEmail');
+    return t('errors.invalid');
+  };
 
   /** A labelled control registered with the form; `control` renders the input itself. */
   const field = (

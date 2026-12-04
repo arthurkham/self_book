@@ -7,9 +7,10 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { AuthErrorCode } from '@selfbook/contracts';
+import { AuthErrorCode, type LoginStage } from '@selfbook/contracts';
 
 import {
+  ALLOWED_STAGES,
   AUTHENTICATED_ONLY,
   IS_PUBLIC,
   Permission,
@@ -20,9 +21,10 @@ import { SessionService } from './session.service';
 import { readSessionToken } from './session-token';
 
 /**
- * Global access guard: authentication (session cookie) + authorization (permission).
- * Deny by default — a route without `@Public`, `@AuthenticatedOnly` or `@RequirePermission`
- * is rejected and logged as a programming error.
+ * Global access guard: authentication (session cookie), login stage and authorization
+ * (permission). Deny by default — a route without `@Public`, `@AuthenticatedOnly`,
+ * `@RequirePermission` or `@AllowStage` is rejected and logged as a programming error.
+ * A session must be `FULL` unless the route allows its stage (spec §2.3, ADR-0004).
  */
 @Injectable()
 export class AuthGuard implements CanActivate {
@@ -45,7 +47,11 @@ export class AuthGuard implements CanActivate {
       AUTHENTICATED_ONLY,
       targets,
     );
-    if (!permission && !authenticatedOnly) {
+    const stages = this.reflector.getAllAndOverride<LoginStage[] | undefined>(
+      ALLOWED_STAGES,
+      targets,
+    );
+    if (!permission && !authenticatedOnly && !stages) {
       this.logger.error(
         `Route ${context.getClass().name}.${context.getHandler().name} declares no access rule; denied`,
       );
@@ -62,6 +68,14 @@ export class AuthGuard implements CanActivate {
       });
     }
     req.auth = auth;
+
+    if (!(stages ?? ['FULL']).includes(auth.stage)) {
+      throw new UnauthorizedException({
+        code: AuthErrorCode.StageRequired,
+        message: 'Finish the login first',
+        details: { stage: auth.stage },
+      });
+    }
 
     if (permission && !hasPermission(auth, permission)) {
       throw new ForbiddenException({ code: 'FORBIDDEN', message: 'Access denied' });

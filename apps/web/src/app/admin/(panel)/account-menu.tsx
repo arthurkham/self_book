@@ -4,7 +4,7 @@ import { useTranslations } from 'next-intl';
 
 import { Menu, MenuItem, VisuallyHidden } from '@/components/admin/ui';
 
-import { useLogout } from './use-logout';
+import { useLogout } from '../use-logout';
 
 /**
  * Desktop account menu (ticket 15a): the login email opens a small menu with "Log out"
