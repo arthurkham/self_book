@@ -35,6 +35,12 @@ ensure_env_file() {
   fi
   # shellcheck disable=SC1090
   set -a && source "$ENV_FILE" && set +a
+}
+
+# For the commands that run the app. `down` does without: an outdated file must not keep a demo
+# from being stopped or removed.
+require_current_env_file() {
+  ensure_env_file
   [[ -n "${ENCRYPTION_KEYS:-}" ]] ||
     fail "$ENV_FILE is from an older version (no ENCRYPTION_KEYS). Delete it and run again; see README, \"Run the demo\"."
 }
@@ -135,7 +141,7 @@ print_info() {
 
 cmd_up() {
   ensure_docker
-  ensure_env_file
+  require_current_env_file
   if ! demo_running; then check_ports; fi
   say "Building and starting the demo (the first run takes a few minutes)…"
   "${COMPOSE[@]}" up -d --build
@@ -155,7 +161,7 @@ cmd_up() {
 
 cmd_reset() {
   ensure_docker
-  ensure_env_file
+  require_current_env_file
   demo_running || fail "The demo is not running. Start it with: ./scripts/demo.sh"
   say "Replacing all business data with fresh demo data (the admin account is kept)…"
   seed --reset
@@ -166,7 +172,7 @@ cmd_reset() {
 # so it needs only the built image, not a running demo.
 cmd_totp() {
   ensure_docker
-  ensure_env_file
+  require_current_env_file
   [[ -z "${1:-}" || "$1" == "--qr" ]] || fail "Unknown option: $1 (only --qr)"
   local tty=()
   [[ -t 1 ]] || tty=(-T)
@@ -186,7 +192,7 @@ cmd_down() {
 }
 
 cmd_e2e() {
-  ensure_env_file
+  require_current_env_file
   demo_running || fail "The demo is not running. Start it with: ./scripts/demo.sh"
   command -v pnpm >/dev/null || fail "pnpm is needed for the E2E tests (see README, Prerequisites)."
   E2E_BASE_URL="$URL" E2E_ADMIN_EMAIL="$BOOTSTRAP_ADMIN_EMAIL" E2E_ADMIN_PASSWORD="$BOOTSTRAP_ADMIN_PASSWORD" \
