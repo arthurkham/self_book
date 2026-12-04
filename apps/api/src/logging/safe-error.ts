@@ -53,19 +53,41 @@ export function safeErrorFields(err: unknown): SafeErrorFields {
     if (depth > 0) fields.causeClass = className(e);
     e = (e as { cause?: unknown }).cause;
   }
-  if (err instanceof Error && typeof err.stack === 'string') {
-    fields.frames = err.stack
-      .split('\n')
-      .filter((line) => /^\s+at /.test(line))
-      .slice(0, MAX_FRAMES)
-      .map((line) => line.trim());
-  }
+  if (err instanceof Error) fields.frames = stackFrames(err);
   return fields;
 }
 
-/** One log message: `<context>: <class> (cause …, SQLSTATE …, constraint …)` plus the frames. */
-export function describeError(context: string, err: unknown): string {
+/**
+ * The `at …` lines after the message. The stack starts with the message, and a line of a message
+ * (a typed comment, an SMTP reply) can look like a frame, so only what follows it is read. When
+ * the message is not found there (changed after the error was made), no frames are kept.
+ */
+function stackFrames(err: Error): string[] {
+  if (typeof err.stack !== 'string') return [];
+  let rest = err.stack;
+  if (typeof err.message === 'string' && err.message !== '') {
+    const at = rest.indexOf(err.message);
+    if (at < 0) return [];
+    rest = rest.slice(at + err.message.length);
+  }
+  return rest
+    .split('\n')
+    .filter((line) => /^\s+at /.test(line))
+    .slice(0, MAX_FRAMES)
+    .map((line) => line.trim());
+}
+
+/**
+ * One log message: `<context>: <class> (cause …, SQLSTATE …, constraint …)` plus the frames.
+ * `frames: false` leaves the stack out (errors whose text comes from outside, like SMTP replies).
+ */
+export function describeError(
+  context: string,
+  err: unknown,
+  { frames = true }: { frames?: boolean } = {},
+): string {
   const f = safeErrorFields(err);
+  if (!frames) f.frames = [];
   const extra = [
     f.causeClass && `cause ${f.causeClass}`,
     f.sqlState && `SQLSTATE ${f.sqlState}`,

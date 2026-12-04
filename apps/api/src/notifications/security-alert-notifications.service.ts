@@ -90,7 +90,8 @@ export class SecurityAlertNotificationsService implements OnModuleInit {
     } catch (err) {
       const outcome = job.retryCount >= job.retryLimit ? 'giving up' : 'will retry';
       const failure = `Security alert not delivered, ${outcome} (event ${eventId})`;
-      this.logger.error(describeError(failure, err));
+      // SMTP replies name the recipient: class and codes only.
+      this.logger.error(describeError(failure, err, { frames: false }));
     }
     // Thrown outside the `catch` on purpose: a `cause` would be stored with the job too.
     throw new Error(`Security alert not delivered (event ${eventId})`);
@@ -114,7 +115,8 @@ export class SecurityAlertNotificationsService implements OnModuleInit {
     const email = securityAlertEmail(event, await this.salon.get(), this.env.APP_ORIGIN);
     await this.mailer.send({ to: user.email, ...email });
     this.logger.log(`Security alert sent (event ${event.eventId})`);
-    // After the send, and never failing the job: a retry would email the same alert again.
+    // After the send, and never failing the job: a retry would email the same alert again. If this
+    // write fails, the limit does not know about the email (ADR-0005: best effort then).
     await this.audit.recordAlone({
       type: 'auth.security_alert.sent',
       userId: event.userId,

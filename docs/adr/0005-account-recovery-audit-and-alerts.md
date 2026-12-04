@@ -87,7 +87,9 @@ The pg-boss job `maintenance.cleanup` runs hourly and deletes expired sessions (
 - Written in the admin language. Closing a session during a re-check in an open panel is audited, not emailed.
 - Alerts never block the protective action. The job is published in the action's transaction inside a savepoint; if that fails, the action still commits and the miss is logged with the audit event id. The job carries ids, not addresses; the recipient is read when the email is sent.
 - The limit on closed-login alerts counts emails, so it is applied at delivery: every closed login queues a job, and the worker skips it if an alert of that kind was accepted by SMTP in the last 15 minutes (recorded as `auth.security_alert.sent`). Alerts waiting out a mail outage therefore end in one email. One worker takes one job at a time (single API instance).
-- SMTP errors name the recipient and pg-boss stores what a worker throws, so the worker logs the safe fields (class, error and SMTP codes, stack, event id) and throws an error that carries only the event id.
+- That limit is best effort when the database fails between the email and its record: the failed write is logged, and the next alert can be sent within the 15 minutes. Sending and recording cannot commit together, and an extra alert is the safer side of that trade than a missing one.
+- SMTP errors are logged with their class and codes only, without the stack: their text comes from the mail server and names the recipient.
+- SMTP errors name the recipient and pg-boss stores what a worker throws, so the worker logs the safe fields (class, error and SMTP codes, event id) and throws an error that carries only the event id.
 - Delivery is retried for about a day (30 retries, pauses doubling from 30 s to at most 1 h); giving up is logged with the event id, and a configured mailer with failed alert jobs shows as degraded in health. The daily retry applies to alerts only; emails with links follow their own deadlines.
 - `SECURITY_ALERT_EMAIL` arrives with the first alert addressed to it and is optional until production, where ticket 21 requires it.
 

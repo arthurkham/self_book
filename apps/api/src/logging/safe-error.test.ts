@@ -66,6 +66,24 @@ describe('safe error logging (ticket 15b)', () => {
     expect(line).not.toContain('anna@example.com');
   });
 
+  it('never takes a line of the message for a stack frame', () => {
+    const err = new Error('Rejected\n    at <anna@example.com> mailbox full');
+    const line = describeError('Not sent', err);
+    expect(line).not.toContain('anna@example.com');
+    expect(line.split('\n').length).toBeGreaterThan(1);
+
+    // The message changed after the stack was taken: where it ends is unknown, so no frames.
+    err.message = 'changed';
+    expect(describeError('Not sent', err)).toBe('Not sent: Error');
+  });
+
+  it('leaves the frames out on request', () => {
+    const err = Object.assign(new Error('550 rejected'), { code: 'EENVELOPE', responseCode: 550 });
+    expect(describeError('Not sent', err, { frames: false })).toBe(
+      'Not sent: Error (code EENVELOPE, SMTP 550)',
+    );
+  });
+
   it('handles values that are not errors', () => {
     expect(describeError('Unhandled error', 'anna@example.com')).toBe('Unhandled error: string');
     expect(describeError('Unhandled error', null)).toBe('Unhandled error: null');
